@@ -105,15 +105,14 @@ export function ReelVideoPlayer({
   }, [posterFailed]);
 
   const introOverlayVisible = Boolean(coverUrl && !posterFailed && showIntroCover);
-  const canStartPlayback = isActive && (!rawCoverUrl || posterFailed || !showIntroCover);
 
-  // Sync direct MP4 <video> play/pause and mute state (force mute+pause when inactive)
+  // Sync direct MP4 <video> play/pause and mute state immediately when active (force mute+pause when inactive)
   useEffect(() => {
     if (youtubeId) return;
     const video = videoRef.current;
     if (!video || videoFailed) return;
 
-    if (!canStartPlayback) {
+    if (!isActive) {
       video.muted = true;
       video.pause();
       return;
@@ -130,7 +129,7 @@ export function ReelVideoPlayer({
     } else {
       video.pause();
     }
-  }, [youtubeId, canStartPlayback, isPlaying, muted, videoFailed]);
+  }, [youtubeId, isActive, isPlaying, muted, videoFailed]);
 
   // Sync YouTube IFrame API play/pause and mute state via postMessage
   useEffect(() => {
@@ -138,7 +137,7 @@ export function ReelVideoPlayer({
     const iframe = iframeRef.current;
     if (!iframe) return;
 
-    if (!canStartPlayback) {
+    if (!isActive) {
       postYouTubeCommand(iframe, 'mute');
       postYouTubeCommand(iframe, 'pauseVideo');
       return;
@@ -146,7 +145,7 @@ export function ReelVideoPlayer({
 
     postYouTubeCommand(iframe, muted ? 'mute' : 'unMute');
     postYouTubeCommand(iframe, isPlaying ? 'playVideo' : 'pauseVideo');
-  }, [youtubeId, canStartPlayback, isPlaying, muted]);
+  }, [youtubeId, isActive, isPlaying, muted]);
 
   // Guarantee YouTube iframe is muted and paused on unmount or reel swap
   useEffect(() => {
@@ -160,12 +159,12 @@ export function ReelVideoPlayer({
 
   // Ambient progress simulation when using poster fallback on MP4 errors
   useEffect(() => {
-    if (youtubeId || !videoFailed || !canStartPlayback || !isPlaying) return;
+    if (youtubeId || !videoFailed || !isActive || !isPlaying) return;
     const interval = window.setInterval(() => {
       setProgress((prev) => (prev >= 100 ? 0 : prev + 1.25));
     }, 200);
     return () => window.clearInterval(interval);
-  }, [youtubeId, videoFailed, canStartPlayback, isPlaying]);
+  }, [youtubeId, videoFailed, isActive, isPlaying]);
 
   useEffect(() => {
     return () => {
@@ -195,7 +194,7 @@ export function ReelVideoPlayer({
     const sync = () => {
       const iframe = iframeRef.current;
       if (!iframe) return;
-      if (!canStartPlayback) {
+      if (!isActive) {
         postYouTubeCommand(iframe, 'mute');
         postYouTubeCommand(iframe, 'pauseVideo');
         return;
@@ -238,7 +237,7 @@ export function ReelVideoPlayer({
           />
         )}
 
-        {canStartPlayback && (
+        {isActive && (
           <iframe
             ref={iframeRef}
             key={`${reel.id}-${youtubeId}`}
@@ -260,7 +259,7 @@ export function ReelVideoPlayer({
             aria-hidden="true"
             referrerPolicy="no-referrer"
             onError={() => setPosterFailed(true)}
-            className={`absolute inset-0 z-[15] w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
+            className={`absolute inset-0 z-[15] w-full h-full object-cover pointer-events-none transition-opacity duration-500 ${
               introOverlayVisible ? 'opacity-100' : 'opacity-0'
             }`}
           />
@@ -351,7 +350,7 @@ export function ReelVideoPlayer({
           playsInline
           loop
           muted={muted}
-          preload="metadata"
+          preload={isActive ? 'auto' : 'metadata'}
           onTimeUpdate={handleTimeUpdate}
           onError={() => setVideoFailed(true)}
           className="relative z-10 w-full h-full object-cover"
@@ -366,7 +365,7 @@ export function ReelVideoPlayer({
           aria-hidden="true"
           referrerPolicy="no-referrer"
           onError={() => setPosterFailed(true)}
-          className={`absolute inset-0 z-[15] w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
+          className={`absolute inset-0 z-[15] w-full h-full object-cover pointer-events-none transition-opacity duration-500 ${
             introOverlayVisible ? 'opacity-100' : 'opacity-0'
           }`}
         />
