@@ -50,7 +50,7 @@ export function InstallAppButton({
         </button>
       ) : (
         <div
-          className={`rounded-2xl bg-[#111114]/85 backdrop-blur-xl border border-white/12 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl shadow-black/25 ${className}`}
+          className={`w-full max-w-full min-w-0 box-border overflow-hidden rounded-2xl bg-[#111114]/85 backdrop-blur-xl border border-white/12 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl shadow-black/25 ${className}`}
         >
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-xl gradient-cta flex items-center justify-center shadow-lg shadow-rose-500/20 shrink-0">

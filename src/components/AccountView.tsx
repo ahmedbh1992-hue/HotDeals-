@@ -134,7 +134,7 @@ export function AccountView({
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 md:px-8 py-6 md:py-10 pb-24 md:pb-12 space-y-8">
+    <div className="w-full max-w-md md:max-w-4xl mx-auto px-4 md:px-8 py-6 md:py-10 pb-24 md:pb-12 space-y-6 md:space-y-8 box-border overflow-x-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -146,32 +146,32 @@ export function AccountView({
       <InstallAppButton lang={lang} variant="card" />
 
       {!profile.isAuthenticated ? (
-        <section className="rounded-2xl bg-[#111114] border border-white/10 p-6 md:p-8 text-center space-y-4">
+        <section className="w-full max-w-full min-w-0 box-border overflow-hidden rounded-2xl bg-[#111114] border border-white/10 p-5 sm:p-6 md:p-8 text-center space-y-4">
           <div className="w-16 h-16 rounded-2xl gradient-cta mx-auto flex items-center justify-center shadow-lg shadow-rose-500/20">
             <Zap className="w-7 h-7 text-white" />
           </div>
-          <div className="space-y-1.5 max-w-md mx-auto">
-            <h1 className="text-xl md:text-2xl font-extrabold text-white">
+          <div className="space-y-1.5 max-w-md mx-auto min-w-0">
+            <h1 className="text-xl md:text-2xl font-extrabold text-white break-words">
               {t.account.signedOutTitle}
             </h1>
-            <p className="text-sm text-zinc-400 leading-relaxed">
+            <p className="text-sm text-zinc-400 leading-relaxed break-words">
               {t.account.signedOutDesc}
             </p>
           </div>
           <button
             type="button"
             onClick={onOpenAuth}
-            className="h-11 px-6 rounded-xl gradient-cta text-white text-sm font-extrabold inline-flex items-center gap-2 hover:brightness-110 transition shadow-lg shadow-rose-500/20"
+            className="h-11 px-6 rounded-xl gradient-cta text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:brightness-110 transition shadow-lg shadow-rose-500/20 max-w-full"
           >
-            <LogIn className="w-4 h-4" />
+            <LogIn className="w-4 h-4 shrink-0" />
             <span>{t.account.signInBtn}</span>
           </button>
         </section>
       ) : (
-        <section className="rounded-2xl bg-[#111114] border border-white/8 p-6 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="relative group shrink-0">
+        <section className="w-full max-w-full min-w-0 box-border overflow-hidden rounded-2xl bg-[#111114] border border-white/8 p-4 sm:p-6 space-y-5 sm:space-y-6">
+          <div className="w-full min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="w-full min-w-0 flex items-start sm:items-center gap-3.5 sm:gap-4">
+              <div className="relative w-16 h-16 shrink-0 rounded-2xl overflow-hidden group">
                 <UserAvatar
                   name={profile.name}
                   avatarUrl={profile.avatarUrl}
@@ -185,18 +185,18 @@ export function AccountView({
                   onClick={() => fileInputRef.current?.click()}
                   title={t.account.uploadPhoto}
                   aria-label={t.account.uploadPhoto}
-                  className="absolute -bottom-1 -end-1 w-7 h-7 rounded-lg bg-zinc-900 border border-white/20 hover:border-amber-400 text-amber-300 flex items-center justify-center shadow-lg transition-colors"
+                  className="absolute bottom-0 right-0 w-6 h-6 rounded-tl-lg bg-zinc-900/95 border-t border-l border-white/25 hover:border-amber-400 text-amber-300 flex items-center justify-center shadow transition-colors"
                 >
                   <Camera className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl md:text-2xl font-extrabold text-white truncate">
+              <div className="flex-1 min-w-0 w-full space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
+                  <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white truncate max-w-full">
                     {profile.name}
                   </h1>
                   <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
                       profile.isGuest
                         ? 'bg-amber-500/12 border-amber-400/35 text-amber-200'
                         : 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
@@ -205,37 +205,53 @@ export function AccountView({
                     {profile.isGuest ? t.account.guestBadge : t.account.signedInBadge}
                   </span>
                 </div>
-                <p className="text-sm text-zinc-400 truncate" dir="ltr">
+                <p
+                  className={`text-xs sm:text-sm text-zinc-400 truncate max-w-full ${
+                    lang === 'ar' ? 'text-right' : 'text-left'
+                  }`}
+                  dir="ltr"
+                >
                   {profile.handle}
-                  {profile.contact ? ` · ${profile.contact}` : ''}
                 </p>
-                <p className="text-xs text-amber-300">{profile.city}</p>
+                {profile.contact && (
+                  <p
+                    className={`text-xs text-zinc-400 break-all max-w-full leading-snug ${
+                      lang === 'ar' ? 'text-right' : 'text-left'
+                    }`}
+                    dir="ltr"
+                  >
+                    {profile.contact}
+                  </p>
+                )}
+                <p className="text-xs text-amber-300 truncate max-w-full">{profile.city}</p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="w-full max-w-full sm:w-auto flex flex-wrap items-center gap-2 sm:shrink-0">
               <button
                 type="button"
                 onClick={() => setEditing((prev) => !prev)}
-                className="h-10 px-4 rounded-xl bg-white/8 hover:bg-white/14 text-xs font-semibold text-white flex items-center gap-2 transition-colors"
+                className="flex-1 sm:flex-none min-w-0 h-10 px-3.5 rounded-xl bg-white/8 hover:bg-white/14 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors max-w-full"
               >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>{t.account.editProfile}</span>
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.account.editProfile}</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="h-10 px-3.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/30 text-xs font-semibold text-amber-200 flex items-center gap-1.5 transition-colors"
+                className="flex-1 sm:flex-none min-w-0 h-10 px-3 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/30 text-xs font-semibold text-amber-200 flex items-center justify-center gap-1.5 transition-colors max-w-full"
               >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>{profile.isGuest ? t.account.signInBtn : t.auth.guestBtn}</span>
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {profile.isGuest ? t.account.signInBtn : t.auth.guestBtn}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={onSignOut}
                 title={t.account.signOutBtn}
                 aria-label={t.account.signOutBtn}
-                className="h-10 w-10 rounded-xl bg-rose-500/12 hover:bg-rose-500/22 text-rose-300 flex items-center justify-center transition-colors"
+                className="h-10 w-10 rounded-xl bg-rose-500/12 hover:bg-rose-500/22 text-rose-300 flex items-center justify-center shrink-0 transition-colors"
               >
                 <LogOut className="w-4 h-4 rtl:-scale-x-100" />
               </button>
@@ -243,7 +259,7 @@ export function AccountView({
           </div>
 
           {avatarError && (
-            <p className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2">
+            <p className="w-full text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2 break-words">
               {avatarError}
             </p>
           )}
@@ -251,27 +267,27 @@ export function AccountView({
           {editing && (
             <form
               onSubmit={handleSaveProfile}
-              className="space-y-4 pt-5 border-t border-white/8"
+              className="w-full max-w-full min-w-0 space-y-4 pt-5 border-t border-white/8"
             >
               {/* Photo Upload + Preset Avatars */}
-              <div className="rounded-xl bg-zinc-900/60 border border-white/8 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="w-full max-w-full min-w-0 rounded-xl bg-zinc-900/60 border border-white/8 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
                 <UserAvatar
                   name={name || profile.name}
                   avatarUrl={avatarUrl}
                   presetId={avatarPresetId}
-                  sizeClass="w-16 h-16"
+                  sizeClass="w-16 h-16 shrink-0"
                   textClass="text-xl"
                   roundedClass="rounded-2xl"
                 />
 
-                <div className="flex-1 space-y-2.5 min-w-0">
+                <div className="flex-1 space-y-2.5 min-w-0 w-full">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       className="h-9 px-3.5 rounded-lg bg-white/10 hover:bg-white/16 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors"
                     >
-                      <Camera className="w-3.5 h-3.5 text-amber-300" />
+                      <Camera className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                       <span>{t.account.uploadPhoto}</span>
                     </button>
 
@@ -281,7 +297,7 @@ export function AccountView({
                         onClick={() => setAvatarUrl(undefined)}
                         className="h-9 px-3 rounded-lg bg-rose-500/12 hover:bg-rose-500/22 text-xs font-semibold text-rose-200 flex items-center gap-1 transition-colors"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3.5 h-3.5 shrink-0" />
                         <span>{t.account.removePhoto}</span>
                       </button>
                     )}
@@ -302,7 +318,7 @@ export function AccountView({
                             setAvatarPresetId(preset.id);
                           }}
                           title={lang === 'ar' ? preset.labelAr : preset.labelEn}
-                          className={`w-7 h-7 rounded-full ${preset.gradientClass} transition-transform ${
+                          className={`w-7 h-7 rounded-full shrink-0 ${preset.gradientClass} transition-transform ${
                             isSelected
                               ? 'ring-2 ring-white ring-offset-2 ring-offset-zinc-900 scale-110'
                               : 'opacity-70 hover:opacity-100'
@@ -314,36 +330,36 @@ export function AccountView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1">
+              <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1 min-w-0 block">
                   <span className="text-xs text-zinc-400">{t.account.displayName}</span>
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500"
+                    className="w-full max-w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500 box-border"
                   />
                 </label>
-                <label className="space-y-1">
+                <label className="space-y-1 min-w-0 block">
                   <span className="text-xs text-zinc-400">{t.account.handle}</span>
                   <input
                     type="text"
                     dir="ltr"
                     value={handle}
                     onChange={(e) => setHandle(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500"
+                    className="w-full max-w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500 box-border"
                   />
                 </label>
-                <label className="space-y-1">
+                <label className="space-y-1 min-w-0 block">
                   <span className="text-xs text-zinc-400">{t.account.cityLabel}</span>
                   <input
                     type="text"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500"
+                    className="w-full max-w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500 box-border"
                   />
                 </label>
-                <label className="space-y-1">
+                <label className="space-y-1 min-w-0 block">
                   <span className="text-xs text-zinc-400">{t.account.contactLabel}</span>
                   <input
                     type="text"
@@ -351,12 +367,12 @@ export function AccountView({
                     value={contact}
                     onChange={(e) => setContact(e.target.value)}
                     placeholder={t.account.contactPlaceholder}
-                    className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
+                    className="w-full max-w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500 box-border"
                   />
                 </label>
               </div>
 
-              <div className="flex justify-end gap-2">
+              <div className="w-full flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -377,41 +393,41 @@ export function AccountView({
             </form>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-white/8">
+          <div className="w-full min-w-0 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-white/8">
             <StatBox label={t.account.statsPublished} value={myReels.length} />
             <StatBox label={t.account.statsArticles} value={myArticles.length} />
             <StatBox label={t.account.statsVotes} value={votesCount} />
             <button
               type="button"
               onClick={onOpenSaved}
-              className="rounded-xl bg-zinc-900/70 hover:bg-zinc-800/80 px-4 py-3 space-y-0.5 text-start transition-colors"
+              className="w-full min-w-0 rounded-xl bg-zinc-900/70 hover:bg-zinc-800/80 px-3 sm:px-4 py-3 space-y-0.5 text-start transition-colors"
             >
               <p className="text-xl font-extrabold text-white tabular-nums">{savedCount}</p>
-              <p className="text-xs text-amber-300">{t.account.statsSaved}</p>
+              <p className="text-xs text-amber-300 truncate">{t.account.statsSaved}</p>
             </button>
           </div>
         </section>
       )}
 
       {/* Published Reels */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Film className="w-4 h-4 text-rose-400" />
-            <span>{t.account.myReelsTitle}</span>
+      <section className="w-full max-w-full min-w-0 space-y-4">
+        <div className="w-full min-w-0 flex items-center justify-between gap-2">
+          <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 min-w-0">
+            <Film className="w-4 h-4 text-rose-400 shrink-0" />
+            <span className="truncate">{t.account.myReelsTitle}</span>
           </h2>
           <button
             type="button"
             onClick={onOpenPublish}
-            className="text-xs font-bold text-amber-300 hover:text-amber-200 flex items-center gap-1"
+            className="text-xs font-bold text-amber-300 hover:text-amber-200 flex items-center gap-1 shrink-0 whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>{t.nav.publish}</span>
           </button>
         </div>
 
         {myReels.length === 0 ? (
-          <div className="rounded-2xl bg-zinc-900/50 border border-white/8 p-8 text-center space-y-3">
+          <div className="w-full max-w-full box-border rounded-2xl bg-zinc-900/50 border border-white/8 p-6 sm:p-8 text-center space-y-3">
             <p className="text-sm text-zinc-400">{t.account.noReelsYet}</p>
             <button
               type="button"
@@ -422,7 +438,7 @@ export function AccountView({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="w-full max-w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {myReels.map((reel) => {
               const cover = getReelCoverUrl(reel);
               const isYt = isYouTubeUrl(reel.videoUrl);
@@ -449,10 +465,10 @@ export function AccountView({
                       onOpenReel(reel.id);
                     }
                   }}
-                  className="group rounded-2xl bg-[#111114] hover:bg-[#16161C] border border-white/10 hover:border-amber-400/40 p-3 flex items-stretch gap-3.5 cursor-pointer transition-all text-start"
+                  className="w-full max-w-full min-w-0 box-border overflow-hidden group rounded-2xl bg-[#111114] hover:bg-[#16161C] border border-white/10 hover:border-amber-400/40 p-3 flex items-stretch gap-3 cursor-pointer transition-all text-start"
                 >
                   {/* Cover Thumbnail with Play Badge */}
-                  <div className="relative w-24 h-28 rounded-xl overflow-hidden bg-gradient-to-br from-rose-950/60 via-zinc-900 to-amber-950/50 border border-white/10 shrink-0">
+                  <div className="relative w-20 sm:w-24 h-28 rounded-xl overflow-hidden bg-gradient-to-br from-rose-950/60 via-zinc-900 to-amber-950/50 border border-white/10 shrink-0">
                     {cover ? (
                       <img
                         src={cover}
@@ -483,31 +499,31 @@ export function AccountView({
                   {/* Metadata & Stats */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between gap-2 py-0.5">
                     <div className="space-y-1 min-w-0">
-                      <p className="text-sm font-bold text-white group-hover:text-amber-200 transition-colors line-clamp-2 leading-snug">
+                      <p className="text-sm font-bold text-white group-hover:text-amber-200 transition-colors line-clamp-2 leading-snug break-words">
                         {title}
                       </p>
-                      <p className="inline-flex items-center gap-1 text-[11px] text-amber-300 max-w-full">
+                      <p className="inline-flex items-center gap-1 text-[11px] text-amber-300 max-w-full min-w-0">
                         <MapPin className="w-3 h-3 shrink-0" />
                         <span className="truncate">{locLabel}</span>
                       </p>
                     </div>
 
-                    <div className="space-y-2 pt-1.5 border-t border-white/8">
-                      <div className="flex items-center gap-2 text-[11px] text-zinc-400 tabular-nums min-w-0 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1">
+                    <div className="space-y-2 pt-1.5 border-t border-white/8 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-400 tabular-nums min-w-0">
+                        <span className="inline-flex items-center gap-1 shrink-0">
                           <Eye className="w-3 h-3 text-zinc-500 shrink-0" />
                           {reel.views}
                         </span>
                         <span aria-hidden="true" className="text-zinc-600">
                           ·
                         </span>
-                        <span className="inline-flex items-center gap-1 text-orange-300 font-semibold">
+                        <span className="inline-flex items-center gap-1 text-orange-300 font-semibold shrink-0">
                           <Flame className="w-3 h-3 text-orange-400 shrink-0" />
                           {clicks} {t.feed.clicks}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -559,20 +575,20 @@ export function AccountView({
       </section>
 
       {/* Custom SEO Articles */}
-      <section className="space-y-4">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <BookOpen className="w-4 h-4 text-amber-400" />
-          <span>{t.account.myArticlesTitle}</span>
+      <section className="w-full max-w-full min-w-0 space-y-4">
+        <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 min-w-0">
+          <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="truncate">{t.account.myArticlesTitle}</span>
         </h2>
 
         {myArticles.length === 0 ? (
           <p className="text-sm text-zinc-500">{t.account.noArticlesYet}</p>
         ) : (
-          <div className="space-y-2.5">
+          <div className="w-full max-w-full space-y-2.5">
             {myArticles.map((art) => (
               <div
                 key={art.id}
-                className="rounded-2xl bg-[#111114] border border-white/8 p-4 flex items-center justify-between gap-3"
+                className="w-full max-w-full min-w-0 box-border rounded-2xl bg-[#111114] border border-white/8 p-4 flex items-center justify-between gap-3"
               >
                 <button
                   type="button"
@@ -598,13 +614,13 @@ export function AccountView({
         )}
       </section>
 
-      <div className="pt-4 border-t border-white/8 flex justify-start">
+      <div className="w-full max-w-full pt-4 border-t border-white/8 flex justify-start">
         <button
           type="button"
           onClick={onResetDemo}
           className="h-10 px-4 rounded-xl bg-white/6 hover:bg-white/12 text-xs font-semibold text-zinc-300 flex items-center gap-2 transition-colors"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
+          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
           <span>{t.account.resetDemo}</span>
         </button>
       </div>
@@ -614,9 +630,9 @@ export function AccountView({
 
 function StatBox({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl bg-zinc-900/70 px-4 py-3 space-y-0.5">
+    <div className="w-full min-w-0 rounded-xl bg-zinc-900/70 px-3 sm:px-4 py-3 space-y-0.5">
       <p className="text-xl font-extrabold text-white tabular-nums">{value}</p>
-      <p className="text-xs text-zinc-400">{label}</p>
+      <p className="text-xs text-zinc-400 truncate">{label}</p>
     </div>
   );
 }
