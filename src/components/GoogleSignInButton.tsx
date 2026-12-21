@@ -81,7 +81,7 @@ export function GoogleSignInButton({
       {errorMessage && (
         <p
           role="alert"
-          className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2 text-start break-words"
+          className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2 text-start whitespace-pre-line break-all leading-relaxed"
         >
           {errorMessage}
         </p>

@@ -144,57 +144,50 @@ function shouldFallbackToRedirect(error: unknown): boolean {
 }
 
 export function getAuthErrorMessage(error: unknown, lang: Language): string {
-  const code = (error as { code?: string } | null)?.code ?? '';
-  const suffix = code ? ` (${code})` : '';
+  const code = (error as { code?: string } | null)?.code ?? 'unknown';
+  const projectId = auth?.app?.options?.projectId ?? 'undefined';
+  const authDomain = auth?.app?.options?.authDomain ?? 'undefined';
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'undefined';
 
+  let base: string;
   if (code === 'firebase/not-configured') {
-    return `${
+    base =
       lang === 'ar'
         ? 'إعدادات Firebase غير مضبوطة حالياً. يمكنك استخدام الدخول السريع مؤقتاً.'
-        : 'Firebase is not configured yet. You can use Quick Sign-In instead.'
-    }${suffix}`;
-  }
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return `${
+        : 'Firebase is not configured yet. You can use Quick Sign-In instead.';
+  } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    base =
       lang === 'ar'
         ? 'تم إلغاء تسجيل الدخول عبر Google.'
-        : 'Google sign-in was cancelled.'
-    }${suffix}`;
-  }
-  if (code === 'auth/popup-blocked') {
-    return `${
+        : 'Google sign-in was cancelled.';
+  } else if (code === 'auth/popup-blocked') {
+    base =
       lang === 'ar'
         ? 'تم حظر النافذة المنبثقة. جارٍ التحويل لتسجيل الدخول المباشر عبر Google...'
-        : 'Popup blocked. Redirecting to Google sign-in...'
-    }${suffix}`;
-  }
-  if (code === 'auth/network-request-failed') {
-    return `${
+        : 'Popup blocked. Redirecting to Google sign-in...';
+  } else if (code === 'auth/network-request-failed') {
+    base =
       lang === 'ar'
         ? 'تعذر الاتصال بالشبكة. تحقق من الإنترنت وحاول مجدداً.'
-        : 'Network error. Please check your connection and try again.'
-    }${suffix}`;
-  }
-  if (code === 'auth/unauthorized-domain') {
-    return `${
+        : 'Network error. Please check your connection and try again.';
+  } else if (code === 'auth/unauthorized-domain') {
+    base =
       lang === 'ar'
         ? 'هذا النطاق غير مصرح به في إعدادات Firebase Auth (Authorized Domains).'
-        : 'This domain is not authorized in Firebase Auth settings.'
-    }${suffix}`;
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return `${
+        : 'This domain is not authorized in Firebase Auth settings.';
+  } else if (code === 'auth/operation-not-allowed') {
+    base =
       lang === 'ar'
         ? 'تسجيل الدخول عبر Google غير مفعّل في لوحة تحكم Firebase.'
-        : 'Google sign-in is not enabled in Firebase Console.'
-    }${suffix}`;
+        : 'Google sign-in is not enabled in Firebase Console.';
+  } else {
+    base =
+      lang === 'ar'
+        ? 'حدث خطأ أثناء تسجيل الدخول باستخدام Google. يرجى المحاولة مرة أخرى.'
+        : 'Something went wrong while signing in with Google. Please try again.';
   }
 
-  return `${
-    lang === 'ar'
-      ? 'حدث خطأ أثناء تسجيل الدخول باستخدام Google. يرجى المحاولة مرة أخرى.'
-      : 'Something went wrong while signing in with Google. Please try again.'
-  }${suffix}`;
+  return `${base}\ncode: ${code}\nprojectId: ${projectId}\nauthDomain: ${authDomain}\nhostname: ${hostname}`;
 }
 
 export async function signInWithGoogle(
