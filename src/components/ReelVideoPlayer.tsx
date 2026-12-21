@@ -56,7 +56,7 @@ export function ReelVideoPlayer({
     setPosterFailed(false);
     setProgress(0);
     setIsPlaying(true);
-  }, [reel.id, reel.videoUrl]);
+  }, [reel.id, reel.videoUrl, reel.posterUrl]);
 
   // Sync direct MP4 <video> play/pause and mute state (force mute+pause when inactive)
   useEffect(() => {

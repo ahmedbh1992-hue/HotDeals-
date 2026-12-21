@@ -15,7 +15,6 @@ interface PublishModalProps {
   onClose: () => void;
   onPublish: (reel: Reel) => void;
   onUpdate?: (reel: Reel) => void;
-  onCoverUploadFailed?: (message: string) => void;
 }
 
 export function PublishModal({
@@ -26,7 +25,6 @@ export function PublishModal({
   onClose,
   onPublish,
   onUpdate,
-  onCoverUploadFailed,
 }: PublishModalProps) {
   const t = getText(lang);
   const coverFileRef = useRef<HTMLInputElement>(null);
@@ -312,16 +310,20 @@ export function PublishModal({
       setCoverError(null);
       setError(null);
       try {
-        resolvedPosterUrl = await uploadReelCoverImage(coverFile, profile.uid);
+        const downloadUrl = await uploadReelCoverImage(coverFile, profile.uid);
+        if (!downloadUrl || !/^https:\/\//i.test(downloadUrl)) {
+          throw new Error('invalid_download_url');
+        }
+        resolvedPosterUrl = downloadUrl;
       } catch (err) {
-        const reason = getStorageErrorMessage(err, lang);
-        const fallbackNote =
+        const message = getStorageErrorMessage(err, lang);
+        const fullError =
           lang === 'ar'
-            ? `${reason} تم النشر باستخدام الصورة التلقائية للفيديو.`
-            : `${reason} Published using the automatic video thumbnail.`;
-        setCoverError(fallbackNote);
-        onCoverUploadFailed?.(fallbackNote);
-        resolvedPosterUrl = autoYtPoster || editingReel?.posterUrl;
+            ? `${message} تم إيقاف النشر حتى تكتمل عملية رفع الغلاف أو تقوم بإزالته.`
+            : `${message} Publishing stopped until the cover finishes uploading or you remove it.`;
+        setCoverError(fullError);
+        setError(fullError);
+        return;
       } finally {
         setUploadingCover(false);
       }

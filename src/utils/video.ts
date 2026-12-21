@@ -79,10 +79,16 @@ export function getYouTubeThumbnailUrl(videoId: string): string {
 
 export function getReelCoverUrl(reel: {
   posterUrl?: string;
+  coverUrl?: string;
   videoUrl: string;
 }): string | undefined {
-  if (reel.posterUrl && reel.posterUrl.trim().length > 0) {
-    return reel.posterUrl;
+  const customPoster = reel.posterUrl?.trim();
+  if (customPoster) {
+    return customPoster;
+  }
+  const customCover = reel.coverUrl?.trim();
+  if (customCover) {
+    return customCover;
   }
   const ytId = extractYouTubeId(reel.videoUrl);
   if (ytId) {
