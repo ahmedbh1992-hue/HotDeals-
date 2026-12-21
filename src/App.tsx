@@ -727,7 +727,7 @@ export default function App() {
   }, [showToast]);
 
   return (
-    <div className="w-full max-w-full min-h-screen bg-[#09090B] text-white overflow-x-hidden box-border">
+    <div className="w-full max-w-[100vw] min-h-screen bg-[#09090B] text-white overflow-x-clip box-border">
       <SideNav
         activeTab={activeTab}
         lang={lang}
@@ -746,7 +746,7 @@ export default function App() {
         onToggleLanguage={handleToggleLanguage}
       />
 
-      <main className="w-full md:w-auto min-w-0 max-w-full md:ms-[76px] lg:ms-[244px] min-h-screen flex flex-col overflow-x-hidden box-border">
+      <main className="w-full md:w-auto min-w-0 max-w-full md:ms-[76px] lg:ms-[244px] min-h-screen flex flex-col overflow-x-clip box-border">
         {activeTab === 'feed' && (
           <>
             <LocationBar

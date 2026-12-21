@@ -157,12 +157,12 @@ export function SeoGuidesView({
 
   if (activeArticle) {
     return (
-      <div className="max-w-3xl mx-auto px-4 md:px-8 py-6 md:py-10 pb-24 md:pb-16">
-        <div className="flex items-center justify-between gap-4 mb-8">
+      <div className="w-full max-w-full md:max-w-3xl mx-auto px-4 md:px-8 pt-4 md:py-10 pb-24 md:pb-16 box-border overflow-x-hidden">
+        <div className="w-full min-w-0 flex flex-wrap items-center justify-between gap-3 mb-8">
           <button
             type="button"
             onClick={() => onSelectArticle(null)}
-            className="h-10 px-3.5 rounded-xl bg-white/6 hover:bg-white/12 text-sm font-medium text-zinc-200 flex items-center gap-2 transition-colors"
+            className="h-10 px-3.5 rounded-xl bg-white/6 hover:bg-white/12 text-sm font-medium text-zinc-200 flex items-center gap-2 transition-colors shrink-0"
           >
             <BackIcon className="w-4 h-4 shrink-0" />
             <span>{t.guides.backToList}</span>
@@ -171,15 +171,15 @@ export function SeoGuidesView({
           <button
             type="button"
             onClick={() => onShareArticle(activeArticle)}
-            className="h-10 px-4 rounded-xl gradient-cta text-white text-xs sm:text-sm font-bold flex items-center gap-2 hover:brightness-110 transition"
+            className="h-10 px-4 rounded-xl gradient-cta text-white text-xs sm:text-sm font-bold flex items-center gap-2 hover:brightness-110 transition shrink-0"
           >
             <Share2 className="w-4 h-4 shrink-0" />
             <span>{t.guides.shareArticle}</span>
           </button>
         </div>
 
-        <article className="space-y-8">
-          <header className="space-y-4">
+        <article className="w-full min-w-0 space-y-8">
+          <header className="w-full min-w-0 space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
               <span className="text-amber-300 font-semibold">
                 {getCategoryLabel(activeArticle.category)}
@@ -191,14 +191,14 @@ export function SeoGuidesView({
                 {activeArticle.readTimeMinutes} {t.guides.minRead}
               </span>
               <span aria-hidden="true">·</span>
-              <span>{activeArticle.authorName}</span>
+              <span className="break-words">{activeArticle.authorName}</span>
             </div>
 
-            <h1 className="text-2xl md:text-4xl font-extrabold text-white leading-tight [text-wrap:balance]">
+            <h1 className="text-2xl md:text-4xl font-extrabold text-white leading-tight break-words [text-wrap:balance]">
               {lang === 'ar' ? activeArticle.titleAr : activeArticle.titleEn}
             </h1>
 
-            <p className="text-base md:text-lg text-zinc-300 leading-relaxed">
+            <p className="text-base md:text-lg text-zinc-300 leading-relaxed break-words">
               {lang === 'ar' ? activeArticle.excerptAr : activeArticle.excerptEn}
             </p>
           </header>
@@ -209,18 +209,18 @@ export function SeoGuidesView({
                 src={activeArticle.coverUrl}
                 alt={lang === 'ar' ? activeArticle.titleAr : activeArticle.titleEn}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover block"
               />
             </div>
           )}
 
-          <div className="space-y-8 pt-2">
+          <div className="w-full min-w-0 space-y-8 pt-2">
             {activeArticle.sections.map((section, idx) => (
-              <section key={idx} className="space-y-3">
-                <h2 className="text-xl md:text-2xl font-bold text-white leading-snug">
+              <section key={idx} className="w-full min-w-0 space-y-3">
+                <h2 className="text-xl md:text-2xl font-bold text-white leading-snug break-words">
                   {lang === 'ar' ? section.headingAr : section.headingEn}
                 </h2>
-                <p className="text-sm md:text-base text-zinc-300 leading-8 whitespace-pre-line">
+                <p className="text-sm md:text-base text-zinc-300 leading-8 whitespace-pre-line break-words">
                   {lang === 'ar' ? section.bodyAr : section.bodyEn}
                 </p>
               </section>
@@ -228,16 +228,16 @@ export function SeoGuidesView({
           </div>
 
           {activeArticle.keywords.length > 0 && (
-            <footer className="pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-              <div className="text-xs text-zinc-400">
+            <footer className="w-full min-w-0 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+              <div className="text-xs text-zinc-400 break-words min-w-0 flex-1">
                 {activeArticle.keywords.join(' · ')}
               </div>
               <button
                 type="button"
                 onClick={() => onShareArticle(activeArticle)}
-                className="text-xs font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1.5"
+                className="text-xs font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1.5 shrink-0"
               >
-                <Share2 className="w-3.5 h-3.5" />
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.guides.shareArticle}</span>
               </button>
             </footer>
@@ -248,13 +248,13 @@ export function SeoGuidesView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 md:px-8 py-6 md:py-10 pb-24 md:pb-12 space-y-8">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-5">
-        <div className="space-y-2 max-w-2xl">
-          <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+    <div className="w-full max-w-full md:max-w-6xl mx-auto px-4 md:px-8 pt-4 md:py-10 pb-24 md:pb-12 space-y-6 md:space-y-8 box-border overflow-x-hidden">
+      <header className="w-full min-w-0 flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div className="min-w-0 w-full space-y-2 max-w-2xl">
+          <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-white break-words [text-wrap:balance]">
             {t.guides.title}
           </h1>
-          <p className="text-sm md:text-base text-zinc-400 leading-relaxed">
+          <p className="text-sm md:text-base text-zinc-400 leading-relaxed break-words">
             {t.guides.subtitle}
           </p>
         </div>
@@ -262,7 +262,7 @@ export function SeoGuidesView({
         <button
           type="button"
           onClick={() => setShowComposer(true)}
-          className="h-11 px-5 rounded-xl gradient-cta text-white text-sm font-bold flex items-center justify-center gap-2 self-start md:self-auto hover:brightness-110 transition whitespace-nowrap"
+          className="h-11 px-5 rounded-xl gradient-cta text-white text-sm font-bold flex items-center justify-center gap-2 self-start md:self-auto hover:brightness-110 transition whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4 shrink-0" />
           <span>{t.guides.addArticle}</span>
@@ -270,19 +270,19 @@ export function SeoGuidesView({
       </header>
 
       {/* Search & Category Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="relative flex-1 max-w-md">
+      <div className="w-full min-w-0 flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="relative w-full min-w-0 flex-1 sm:max-w-md">
           <Search className="w-4 h-4 text-zinc-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.guides.searchPlaceholder}
-            className="w-full h-11 ps-10 pe-4 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500/60"
+            className="w-full max-w-full h-11 ps-10 pe-4 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500/60 box-border"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1 sm:pb-0">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full max-w-full min-w-0 pb-1 sm:pb-0">
           {(
             [
               { id: 'all', label: t.guides.allCategories },
@@ -309,25 +309,25 @@ export function SeoGuidesView({
 
       {/* Articles Grid */}
       {filteredArticles.length === 0 ? (
-        <div className="py-16 text-center text-sm text-zinc-400">{t.guides.noResults}</div>
+        <div className="w-full py-16 text-center text-sm text-zinc-400">{t.guides.noResults}</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
+        <div className="w-full min-w-0 max-w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
           {filteredArticles.map((article) => (
             <article
               key={article.id}
-              className="group rounded-2xl bg-[#111114] border border-white/8 hover:border-white/20 overflow-hidden flex flex-col transition-colors"
+              className="group w-full max-w-full min-w-0 box-border rounded-2xl bg-[#111114] border border-white/8 hover:border-white/20 overflow-hidden flex flex-col transition-colors"
             >
               <button
                 type="button"
                 onClick={() => onSelectArticle(article.id)}
-                className="relative aspect-[16/9] w-full bg-zinc-900 overflow-hidden text-start"
+                className="relative aspect-[16/9] w-full block bg-zinc-900 overflow-hidden text-start shrink-0"
               >
                 {article.coverUrl ? (
                   <img
                     src={article.coverUrl}
                     alt={lang === 'ar' ? article.titleAr : article.titleEn}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-cover block group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
                   <div className="w-full h-full bg-gradient-to-br from-rose-950/70 via-zinc-900 to-amber-950/50 p-6 flex flex-col justify-between">
@@ -339,36 +339,36 @@ export function SeoGuidesView({
                 )}
               </button>
 
-              <div className="p-5 flex-1 flex flex-col gap-3">
-                <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <div className="p-4 sm:p-5 min-w-0 w-full flex-1 flex flex-col gap-3 box-border">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 min-w-0">
                   <span className="text-amber-300 font-semibold">
                     {getCategoryLabel(article.category)}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">
+                  <span className="tabular-nums shrink-0">
                     {article.readTimeMinutes} {t.guides.minRead}
                   </span>
                 </div>
 
-                <h2 className="text-base md:text-lg font-bold text-white leading-snug">
+                <h2 className="w-full min-w-0 text-base md:text-lg font-bold text-white leading-snug break-words">
                   <button
                     type="button"
                     onClick={() => onSelectArticle(article.id)}
-                    className="text-start hover:text-amber-200 transition-colors"
+                    className="w-full text-start break-words hover:text-amber-200 transition-colors"
                   >
                     {lang === 'ar' ? article.titleAr : article.titleEn}
                   </button>
                 </h2>
 
-                <p className="text-xs md:text-sm text-zinc-400 leading-relaxed line-clamp-3 flex-1">
+                <p className="w-full min-w-0 text-xs md:text-sm text-zinc-400 leading-relaxed line-clamp-3 break-words flex-1">
                   {lang === 'ar' ? article.excerptAr : article.excerptEn}
                 </p>
 
-                <div className="pt-3 mt-auto border-t border-white/8 flex items-center justify-between gap-2">
+                <div className="w-full min-w-0 pt-3 mt-auto border-t border-white/8 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onSelectArticle(article.id)}
-                    className="text-xs font-bold text-white hover:text-amber-300 transition-colors"
+                    className="text-xs font-bold text-white hover:text-amber-300 transition-colors truncate min-w-0"
                   >
                     {t.guides.readArticle}
                   </button>
@@ -376,7 +376,7 @@ export function SeoGuidesView({
                     type="button"
                     onClick={() => onShareArticle(article)}
                     aria-label={t.guides.shareArticle}
-                    className="w-8 h-8 rounded-lg bg-white/6 hover:bg-white/14 flex items-center justify-center text-zinc-300 hover:text-white transition-colors"
+                    className="w-8 h-8 rounded-lg bg-white/6 hover:bg-white/14 flex items-center justify-center text-zinc-300 hover:text-white transition-colors shrink-0"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                   </button>
