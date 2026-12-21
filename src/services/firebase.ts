@@ -96,6 +96,22 @@ if (isFirebaseConfigured) {
   }
 }
 
+export function getAuthenticatedStorage(): FirebaseStorage | null {
+  const activeApp = auth?.app ?? app;
+  if (!isFirebaseConfigured || !activeApp) return null;
+
+  const bucketFromApp = (activeApp.options.storageBucket ?? resolvedStorageBucket ?? '').trim();
+  if (!bucketFromApp) return null;
+
+  const bucketUrl = bucketFromApp.startsWith('gs://') ? bucketFromApp : `gs://${bucketFromApp}`;
+  try {
+    return getStorage(activeApp, bucketUrl);
+  } catch (err) {
+    console.error('Failed to initialize Firebase Storage on authenticated app:', err);
+    return storage;
+  }
+}
+
 export { app, auth, db, storage, resolvedStorageBucket };
 
 export function handleFirestoreError(

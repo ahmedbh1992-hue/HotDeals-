@@ -1,6 +1,11 @@
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { Language } from '../types';
-import { auth, isFirebaseConfigured, resolvedStorageBucket, storage } from './firebase';
+import {
+  auth,
+  getAuthenticatedStorage,
+  isFirebaseConfigured,
+  resolvedStorageBucket,
+} from './firebase';
 
 const MAX_COVER_DIMENSION = 1080;
 const COVER_JPEG_QUALITY = 0.78;
@@ -17,23 +22,33 @@ interface StorageLikeError {
   serverResponse?: string | null;
   customData?: {
     serverResponse?: string | null;
+    _baseMessage?: string;
   };
   message?: string;
 }
 
 function logStorageUploadError(
   error: unknown,
+  storageBucket: string,
   storagePath: string,
+  sameAppInstance: boolean,
   blob?: Blob | null
 ): void {
   const err = (error ?? {}) as StorageLikeError;
+  const fullPath = storageBucket ? `gs://${storageBucket}/${storagePath}` : storagePath;
+  const serverResponse =
+    err.serverResponse ?? err.customData?.serverResponse ?? null;
+
   console.error('[Firebase Storage Upload Error]', {
     code: err.code ?? 'unknown',
-    status: err.status ?? err.status_ ?? null,
-    serverResponse: err.serverResponse ?? err.customData?.serverResponse ?? null,
     message: err.message ?? String(error),
-    bucket: storage?.app?.options?.storageBucket || resolvedStorageBucket || null,
-    path: storagePath,
+    serverResponse,
+    status: err.status ?? err.status_ ?? null,
+    storageBucket: storageBucket || null,
+    fullUploadPath: fullPath,
+    storagePath,
+    authenticatedUid: auth?.currentUser?.uid ?? null,
+    sameAppInstance,
     blobSize: blob?.size ?? null,
     blobType: blob?.type ?? null,
   });
@@ -120,25 +135,42 @@ export function compressImageToJpegBlob(
 
 /**
  * Compresses the cover image to a valid JPEG Blob and uploads it to Firebase Storage
- * under reel-covers/{uid}/. Returns ONLY the public HTTPS download URL (never Base64).
+ * using the exact same authenticated app instance as Firebase Auth under reel-covers/{uid}/.
+ * Returns ONLY the public HTTPS download URL (never Base64).
  */
 export async function uploadReelCoverImage(
   file: File,
   ownerUid?: string
 ): Promise<string> {
+  const activeStorage = getAuthenticatedStorage();
+  const activeBucket = (
+    activeStorage?.app?.options?.storageBucket ??
+    auth?.app?.options?.storageBucket ??
+    resolvedStorageBucket ??
+    ''
+  )
+    .trim()
+    .replace(/^gs:\/\//, '');
+  const sameAppInstance = Boolean(activeStorage && auth && activeStorage.app === auth.app);
+
   const safeUid = sanitizePathSegment(auth?.currentUser?.uid || ownerUid || 'anonymous');
   const randomSuffix = Math.random().toString(36).slice(2, 8);
   const storagePath = `reel-covers/${safeUid}/${Date.now()}-${randomSuffix}.jpg`;
 
-  if (!isFirebaseConfigured || !storage || !resolvedStorageBucket) {
+  if (!isFirebaseConfigured || !activeStorage || !activeBucket) {
     const err = new Error('Firebase Storage is not configured');
     (err as Error & { code?: string }).code = 'storage/not-configured';
-    logStorageUploadError(err, storagePath, null);
+    logStorageUploadError(err, activeBucket, storagePath, sameAppInstance, null);
     throw err;
   }
 
   let compressedBlob: Blob | null = null;
   try {
+    // Ensure fresh auth token is attached on the same app before uploading
+    if (auth?.currentUser) {
+      await auth.currentUser.getIdToken().catch(() => {});
+    }
+
     compressedBlob = await compressImageToJpegBlob(file);
     if (!(compressedBlob instanceof Blob) || compressedBlob.size === 0) {
       throw new Error('empty_compressed_blob');
@@ -149,7 +181,7 @@ export async function uploadReelCoverImage(
         ? compressedBlob
         : new Blob([compressedBlob], { type: 'image/jpeg' });
 
-    const storageRef = ref(storage, storagePath);
+    const storageRef = ref(activeStorage, storagePath);
     await uploadBytes(storageRef, validJpegBlob, {
       contentType: 'image/jpeg',
       cacheControl: 'public, max-age=31536000',
@@ -157,7 +189,7 @@ export async function uploadReelCoverImage(
 
     return await getDownloadURL(storageRef);
   } catch (err) {
-    logStorageUploadError(err, storagePath, compressedBlob);
+    logStorageUploadError(err, activeBucket, storagePath, sameAppInstance, compressedBlob);
     throw err;
   }
 }
