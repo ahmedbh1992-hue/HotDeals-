@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getText } from '../data/translations';
 import { Language, NavTab, UserProfile } from '../types';
+import { InstallAppButton } from './InstallAppButton';
 import { UserAvatar } from './UserAvatar';
 
 interface SideNavProps {
@@ -139,6 +140,8 @@ export function SideNav({
               <span className="hidden lg:inline">{t.account.signInBtn}</span>
             </button>
           )}
+
+          <InstallAppButton lang={lang} variant="compact" />
 
           <button
             type="button"

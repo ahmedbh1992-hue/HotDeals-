@@ -21,6 +21,7 @@ import { getText } from '../data/translations';
 import { Language, Reel, SeoArticle, UserProfile } from '../types';
 import { AVATAR_PRESETS, compressAvatarToDataUrl } from '../utils/avatar';
 import { getReelCoverUrl, isYouTubeUrl } from '../utils/video';
+import { InstallAppButton } from './InstallAppButton';
 import { UserAvatar } from './UserAvatar';
 
 interface AccountViewProps {
@@ -141,6 +142,8 @@ export function AccountView({
         onChange={handlePhotoUpload}
         className="hidden"
       />
+
+      <InstallAppButton lang={lang} variant="card" />
 
       {!profile.isAuthenticated ? (
         <section className="rounded-2xl bg-[#111114] border border-white/10 p-6 md:p-8 text-center space-y-4">
