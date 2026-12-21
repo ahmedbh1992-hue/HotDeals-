@@ -21,6 +21,7 @@ import {
   subscribeToFirebaseAuth,
   updateUserDisplayName,
 } from './services/authService';
+import { deleteLocalCoverBlob } from './services/localCoverStore';
 import {
   EscrowMessage,
   EscrowStatus,
@@ -403,12 +404,18 @@ export default function App() {
 
   const handleDeleteReel = useCallback(
     (reelId: string) => {
-      setState((prev) => ({
-        ...prev,
-        reels: prev.reels.filter((r) => r.id !== reelId),
-        likedReelIds: prev.likedReelIds.filter((id) => id !== reelId),
-        savedReelIds: prev.savedReelIds.filter((id) => id !== reelId),
-      }));
+      setState((prev) => {
+        const target = prev.reels.find((r) => r.id === reelId);
+        if (target?.posterUrl) {
+          void deleteLocalCoverBlob(target.posterUrl);
+        }
+        return {
+          ...prev,
+          reels: prev.reels.filter((r) => r.id !== reelId),
+          likedReelIds: prev.likedReelIds.filter((id) => id !== reelId),
+          savedReelIds: prev.savedReelIds.filter((id) => id !== reelId),
+        };
+      });
       showToast(t.toasts.deleted);
     },
     [showToast, t.toasts.deleted]

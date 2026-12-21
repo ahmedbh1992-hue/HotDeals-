@@ -4,6 +4,7 @@ import { formatLocationBreadcrumb } from '../data/locations';
 import { getText } from '../data/translations';
 import { Language, Reel } from '../types';
 import { getReelCoverUrl } from '../utils/video';
+import { ReelCoverImage } from './ReelCoverImage';
 
 interface SavedViewProps {
   reels: Reel[];
@@ -102,16 +103,14 @@ export function SavedView({
               onClick={() => onOpenReel(reel.id)}
               className="group relative aspect-[9/16] rounded-2xl overflow-hidden bg-zinc-900 border border-white/10 text-start"
             >
-              {getReelCoverUrl(reel) ? (
-                <img
-                  src={getReelCoverUrl(reel)}
-                  alt={lang === 'ar' ? reel.captionAr : reel.captionEn}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-rose-950/60 to-zinc-950" />
-              )}
+              <ReelCoverImage
+                src={getReelCoverUrl(reel)}
+                alt={lang === 'ar' ? reel.captionAr : reel.captionEn}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                fallbackElement={
+                  <div className="w-full h-full bg-gradient-to-br from-rose-950/60 to-zinc-950" />
+                }
+              />
               <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
               <span className="absolute top-3 end-3 w-8 h-8 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white">
                 <Play className="w-3.5 h-3.5 fill-white ms-0.5" />

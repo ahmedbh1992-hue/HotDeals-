@@ -2,10 +2,12 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 're
 import { ChevronDown, ImagePlus, Loader2, Plus, ShieldCheck, Store, Trash2, X } from 'lucide-react';
 import { COUNTRIES } from '../data/locations';
 import { getText } from '../data/translations';
+import { isLocalCoverRef } from '../services/localCoverStore';
 import { getStorageErrorMessage, uploadReelCoverImage } from '../services/storageService';
 import { DealCurrency, Language, Reel, UserProfile } from '../types';
 import { compressBannerImageToDataUrl, getInitials } from '../utils/avatar';
 import { extractYouTubeId, getYouTubeThumbnailUrl } from '../utils/video';
+import { ReelCoverImage } from './ReelCoverImage';
 
 interface PublishModalProps {
   open: boolean;
@@ -311,7 +313,7 @@ export function PublishModal({
       setError(null);
       try {
         const downloadUrl = await uploadReelCoverImage(coverFile, profile.uid);
-        if (!downloadUrl || !/^https:\/\//i.test(downloadUrl)) {
+        if (!downloadUrl || (!/^https:\/\//i.test(downloadUrl) && !isLocalCoverRef(downloadUrl))) {
           throw new Error('invalid_download_url');
         }
         resolvedPosterUrl = downloadUrl;
@@ -542,11 +544,12 @@ export function PublishModal({
                 <div className="rounded-xl bg-zinc-900/70 border border-white/10 p-3 flex items-center gap-3">
                   <div className="w-12 h-16 rounded-lg overflow-hidden bg-zinc-950 border border-white/10 flex items-center justify-center shrink-0">
                     {previewSrc ? (
-                      <img
+                      <ReelCoverImage
                         src={previewSrc}
+                        fallbackSrc={autoThumbnailUrl}
                         alt={t.publish.coverUploadLabel}
-                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
+                        fallbackElement={<ImagePlus className="w-5 h-5 text-zinc-500" />}
                       />
                     ) : (
                       <ImagePlus className="w-5 h-5 text-zinc-500" />

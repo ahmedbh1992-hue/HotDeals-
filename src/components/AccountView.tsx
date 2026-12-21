@@ -22,6 +22,7 @@ import { AVATAR_PRESETS, compressAvatarToDataUrl } from '../utils/avatar';
 import { getReelCoverUrl } from '../utils/video';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { InstallAppButton } from './InstallAppButton';
+import { ReelCoverImage } from './ReelCoverImage';
 import { UserAvatar } from './UserAvatar';
 
 interface AccountViewProps {
@@ -538,18 +539,16 @@ export function AccountView({
                       aria-label={altText}
                       className="relative w-full h-full rounded-md overflow-hidden bg-zinc-900 block group cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/60"
                     >
-                      {cover ? (
-                        <img
-                          src={cover}
-                          alt={altText}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-rose-950/60 via-zinc-900 to-amber-950/50 text-zinc-500">
-                          <Film className="w-6 h-6" />
-                        </div>
-                      )}
+                      <ReelCoverImage
+                        src={cover}
+                        alt={altText}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        fallbackElement={
+                          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-rose-950/60 via-zinc-900 to-amber-950/50 text-zinc-500">
+                            <Film className="w-6 h-6" />
+                          </div>
+                        }
+                      />
 
                       <div
                         className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none"
@@ -674,18 +673,16 @@ export function AccountView({
                     aria-label={altText}
                     className="relative aspect-[3/4] w-full min-w-0 rounded-md overflow-hidden bg-zinc-900 block group cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/60"
                   >
-                    {cover ? (
-                      <img
-                        src={cover}
-                        alt={altText}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-rose-950/60 via-zinc-900 to-amber-950/50 text-zinc-500">
-                        <Film className="w-6 h-6" />
-                      </div>
-                    )}
+                    <ReelCoverImage
+                      src={cover}
+                      alt={altText}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      fallbackElement={
+                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-rose-950/60 via-zinc-900 to-amber-950/50 text-zinc-500">
+                          <Film className="w-6 h-6" />
+                        </div>
+                      }
+                    />
 
                     <div
                       className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none"

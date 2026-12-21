@@ -96,20 +96,48 @@ if (isFirebaseConfigured) {
   }
 }
 
-export function getAuthenticatedStorage(): FirebaseStorage | null {
+export function getCandidateStorageBuckets(): string[] {
+  const activeApp = auth?.app ?? app;
+  const candidates: string[] = [];
+
+  const pushUnique = (raw?: string | null) => {
+    const clean = (raw ?? '').trim().replace(/^gs:\/\//i, '').replace(/\/+$/, '');
+    if (clean && !candidates.includes(clean)) {
+      candidates.push(clean);
+    }
+  };
+
+  pushUnique(activeApp?.options?.storageBucket);
+  pushUnique(resolvedStorageBucket);
+
+  const projectId = (activeApp?.options?.projectId ?? resolvedConfig.projectId ?? '').trim();
+  if (projectId) {
+    pushUnique(`${projectId}.appspot.com`);
+    pushUnique(`${projectId}.firebasestorage.app`);
+  }
+
+  return candidates;
+}
+
+export function getStorageForBucket(bucketName: string): FirebaseStorage | null {
   const activeApp = auth?.app ?? app;
   if (!isFirebaseConfigured || !activeApp) return null;
 
-  const bucketFromApp = (activeApp.options.storageBucket ?? resolvedStorageBucket ?? '').trim();
-  if (!bucketFromApp) return null;
+  const clean = bucketName.trim().replace(/^gs:\/\//i, '').replace(/\/+$/, '');
+  if (!clean) return null;
 
-  const bucketUrl = bucketFromApp.startsWith('gs://') ? bucketFromApp : `gs://${bucketFromApp}`;
   try {
-    return getStorage(activeApp, bucketUrl);
+    return getStorage(activeApp, `gs://${clean}`);
   } catch (err) {
-    console.error('Failed to initialize Firebase Storage on authenticated app:', err);
-    return storage;
+    console.error(`Failed to initialize Firebase Storage for bucket ${clean}:`, err);
+    return null;
   }
+}
+
+export function getAuthenticatedStorage(): FirebaseStorage | null {
+  const [firstBucket] = getCandidateStorageBuckets();
+  if (!firstBucket) return storage;
+  return getStorageForBucket(firstBucket) ?? storage;
 }
 
 export { app, auth, db, storage, resolvedStorageBucket };

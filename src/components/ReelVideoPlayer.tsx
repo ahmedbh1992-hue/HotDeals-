@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { getText } from '../data/translations';
+import { useResolvedCoverUrl } from '../hooks/useResolvedCoverUrl';
 import { Language, Reel } from '../types';
 import {
   extractYouTubeId,
@@ -42,7 +43,7 @@ export function ReelVideoPlayer({
   const flashTimerRef = useRef<number | null>(null);
 
   const youtubeId = extractYouTubeId(reel.videoUrl);
-  const coverUrl = getReelCoverUrl(reel);
+  const coverUrl = useResolvedCoverUrl(getReelCoverUrl(reel));
 
   // Capture initial mute flag per reel/video ID so toggling Sound never reloads the iframe
   const embedSrc = useMemo(() => {
@@ -57,6 +58,10 @@ export function ReelVideoPlayer({
     setProgress(0);
     setIsPlaying(true);
   }, [reel.id, reel.videoUrl, reel.posterUrl]);
+
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [coverUrl]);
 
   // Sync direct MP4 <video> play/pause and mute state (force mute+pause when inactive)
   useEffect(() => {

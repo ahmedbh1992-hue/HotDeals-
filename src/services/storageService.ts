@@ -2,13 +2,17 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { Language } from '../types';
 import {
   auth,
-  getAuthenticatedStorage,
+  getCandidateStorageBuckets,
+  getStorageForBucket,
   isFirebaseConfigured,
   resolvedStorageBucket,
 } from './firebase';
+import { saveLocalCoverBlob } from './localCoverStore';
 
 const MAX_COVER_DIMENSION = 1080;
 const COVER_JPEG_QUALITY = 0.78;
+
+let cachedWorkingBucket: string | null = null;
 
 function sanitizePathSegment(value: string): string {
   const cleaned = value.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -32,6 +36,24 @@ interface StorageLikeError {
   _diagnosticBlobSize?: number | null;
   _diagnosticBlobType?: string | null;
   _diagnosticSameApp?: boolean;
+}
+
+function shouldRetryAlternateBucket(error: unknown): boolean {
+  const err = (error ?? {}) as StorageLikeError;
+  const status = err.status_ ?? err.status;
+  const code = err.code ?? '';
+  const serverResponse = String(err.serverResponse ?? err.customData?.serverResponse ?? '');
+  const message = String(err.message ?? '');
+
+  if (status === 404) return true;
+  if (
+    code === 'storage/bucket-not-found' ||
+    code === 'storage/object-not-found' ||
+    code === 'storage/unknown'
+  ) {
+    return true;
+  }
+  return /404|not\s*found|does\s+not\s+exist/i.test(`${serverResponse} ${message}`);
 }
 
 function buildDiagnosticObject(error: unknown, fallbackBucket = '', fallbackPath = '') {
@@ -172,80 +194,115 @@ export function compressImageToJpegBlob(
   });
 }
 
+function getOrderedCandidateBuckets(): string[] {
+  const candidates = getCandidateStorageBuckets();
+  if (cachedWorkingBucket && candidates.includes(cachedWorkingBucket)) {
+    return [
+      cachedWorkingBucket,
+      ...candidates.filter((b) => b !== cachedWorkingBucket),
+    ];
+  }
+  return candidates;
+}
+
 /**
- * Compresses the cover image to a valid JPEG Blob and uploads it to Firebase Storage
- * using the exact same authenticated app instance as Firebase Auth under reel-covers/{uid}/.
- * Returns ONLY the public HTTPS download URL (never Base64).
+ * Compresses the cover image to a valid JPEG Blob and attempts upload to Firebase Storage
+ * under reel-covers/{uid}/, automatically retrying the alternate gs://<projectId>.appspot.com
+ * bucket if the primary bucket returns 404.
+ * If Firebase Storage still fails for any reason, automatically stores the compressed binary
+ * JPEG Blob inside the app's IndexedDB store (idb-cover://, never Base64 in Firestore).
  */
 export async function uploadReelCoverImage(
   file: File,
   ownerUid?: string
 ): Promise<string> {
-  const activeStorage = getAuthenticatedStorage();
-  const activeBucket = (
-    activeStorage?.app?.options?.storageBucket ??
-    auth?.app?.options?.storageBucket ??
-    resolvedStorageBucket ??
-    ''
-  )
-    .trim()
-    .replace(/^gs:\/\//, '');
-  const sameAppInstance = Boolean(activeStorage && auth && activeStorage.app === auth.app);
-
   const safeUid = sanitizePathSegment(auth?.currentUser?.uid || ownerUid || 'anonymous');
   const randomSuffix = Math.random().toString(36).slice(2, 8);
   const storagePath = `reel-covers/${safeUid}/${Date.now()}-${randomSuffix}.jpg`;
-  const fullPath = activeBucket ? `gs://${activeBucket}/${storagePath}` : storagePath;
 
-  const attachDiagnostics = (rawError: unknown, blob?: Blob | null): unknown => {
-    if (rawError && typeof rawError === 'object') {
-      const target = rawError as StorageLikeError;
-      target._diagnosticBucket = activeBucket || '';
-      target._diagnosticStoragePath = storagePath;
-      target._diagnosticFullPath = fullPath;
-      target._diagnosticSameApp = sameAppInstance;
-      target._diagnosticBlobSize = blob?.size ?? null;
-      target._diagnosticBlobType = blob?.type ?? null;
-    }
-    return rawError;
-  };
-
-  if (!isFirebaseConfigured || !activeStorage || !activeBucket) {
-    const err = new Error('Firebase Storage is not configured');
-    (err as Error & { code?: string }).code = 'storage/not-configured';
-    attachDiagnostics(err, null);
-    logStorageUploadError(err, activeBucket, storagePath);
-    throw err;
+  const compressedBlob = await compressImageToJpegBlob(file);
+  if (!(compressedBlob instanceof Blob) || compressedBlob.size === 0) {
+    throw new Error('empty_compressed_blob');
   }
 
-  let compressedBlob: Blob | null = null;
-  try {
+  const validJpegBlob =
+    compressedBlob.type === 'image/jpeg'
+      ? compressedBlob
+      : new Blob([compressedBlob], { type: 'image/jpeg' });
+
+  const candidateBuckets = getOrderedCandidateBuckets();
+  let lastStorageError: unknown = null;
+
+  if (isFirebaseConfigured && candidateBuckets.length > 0) {
     // Ensure fresh auth token is attached on the same app before uploading
     if (auth?.currentUser) {
       await auth.currentUser.getIdToken().catch(() => {});
     }
 
-    compressedBlob = await compressImageToJpegBlob(file);
-    if (!(compressedBlob instanceof Blob) || compressedBlob.size === 0) {
-      throw new Error('empty_compressed_blob');
+    for (const bucket of candidateBuckets) {
+      const activeStorage = getStorageForBucket(bucket);
+      const sameAppInstance = Boolean(activeStorage && auth && activeStorage.app === auth.app);
+      const fullPath = `gs://${bucket}/${storagePath}`;
+
+      if (!activeStorage) continue;
+
+      try {
+        const storageRef = ref(activeStorage, storagePath);
+        await uploadBytes(storageRef, validJpegBlob, {
+          contentType: 'image/jpeg',
+          cacheControl: 'public, max-age=31536000',
+        });
+
+        const downloadUrl = await getDownloadURL(storageRef);
+        if (downloadUrl && /^https:\/\//i.test(downloadUrl)) {
+          cachedWorkingBucket = bucket;
+          return downloadUrl;
+        }
+        throw new Error('invalid_download_url');
+      } catch (err) {
+        if (err && typeof err === 'object') {
+          const target = err as StorageLikeError;
+          target._diagnosticBucket = bucket;
+          target._diagnosticStoragePath = storagePath;
+          target._diagnosticFullPath = fullPath;
+          target._diagnosticSameApp = sameAppInstance;
+          target._diagnosticBlobSize = validJpegBlob.size;
+          target._diagnosticBlobType = validJpegBlob.type;
+        }
+        lastStorageError = err;
+        logStorageUploadError(err, bucket, storagePath);
+
+        if (!shouldRetryAlternateBucket(err)) {
+          break;
+        }
+      }
     }
+  } else {
+    const err = new Error('Firebase Storage is not configured');
+    (err as Error & { code?: string }).code = 'storage/not-configured';
+    lastStorageError = err;
+    logStorageUploadError(err, resolvedStorageBucket || '', storagePath);
+  }
 
-    const validJpegBlob =
-      compressedBlob.type === 'image/jpeg'
-        ? compressedBlob
-        : new Blob([compressedBlob], { type: 'image/jpeg' });
-
-    const storageRef = ref(activeStorage, storagePath);
-    await uploadBytes(storageRef, validJpegBlob, {
-      contentType: 'image/jpeg',
-      cacheControl: 'public, max-age=31536000',
+  // Fallback: store lightweight binary JPEG Blob inside the app (IndexedDB, zero Base64 in Firestore)
+  try {
+    const localCoverRef = await saveLocalCoverBlob(validJpegBlob, safeUid);
+    console.warn(
+      '[Cover Upload] Firebase Storage upload failed; stored compressed JPEG cover locally in IndexedDB:',
+      {
+        localCoverRef,
+        blobSize: validJpegBlob.size,
+        blobType: validJpegBlob.type,
+        attemptedBuckets: candidateBuckets,
+      }
+    );
+    return localCoverRef;
+  } catch (localErr) {
+    console.error('[Cover Upload] Both Firebase Storage and local IndexedDB fallback failed:', {
+      storageError: buildDiagnosticObject(lastStorageError),
+      localError: localErr instanceof Error ? localErr.message : String(localErr),
     });
-
-    return await getDownloadURL(storageRef);
-  } catch (err) {
-    attachDiagnostics(err, compressedBlob);
-    logStorageUploadError(err, activeBucket, storagePath);
-    throw err;
+    throw lastStorageError ?? localErr;
   }
 }
 
