@@ -1,6 +1,7 @@
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth } from 'firebase/auth';
 import { Firestore, doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { FirebaseStorage, getStorage } from 'firebase/storage';
 import appletConfig from '../../firebase-applet-config.json';
 
 interface FirebaseConfigShape {
@@ -67,6 +68,7 @@ export interface FirestoreErrorInfo {
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
+let storage: FirebaseStorage | null = null;
 
 if (isFirebaseConfigured) {
   try {
@@ -75,15 +77,17 @@ if (isFirebaseConfigured) {
     db = resolvedConfig.firestoreDatabaseId
       ? getFirestore(app, resolvedConfig.firestoreDatabaseId)
       : getFirestore(app);
+    storage = resolvedConfig.storageBucket ? getStorage(app) : null;
   } catch (err) {
     console.error('Firebase initialization failed:', err);
     app = null;
     auth = null;
     db = null;
+    storage = null;
   }
 }
 
-export { app, auth, db };
+export { app, auth, db, storage };
 
 export function handleFirestoreError(
   error: unknown,

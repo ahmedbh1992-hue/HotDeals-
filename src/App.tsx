@@ -891,6 +891,7 @@ export default function App() {
             profile={state.profile}
             reels={state.reels}
             articles={state.articles}
+            savedReelIds={state.savedReelIds}
             savedCount={state.savedReelIds.length}
             votesCount={Object.keys(state.votedPolls).length}
             lang={lang}

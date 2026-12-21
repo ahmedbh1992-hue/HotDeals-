@@ -1,7 +1,8 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ImagePlus, Plus, ShieldCheck, Store, Trash2, X } from 'lucide-react';
+import { ChevronDown, ImagePlus, Loader2, Plus, ShieldCheck, Store, Trash2, X } from 'lucide-react';
 import { COUNTRIES } from '../data/locations';
 import { getText } from '../data/translations';
+import { getStorageErrorMessage, uploadReelCoverImage } from '../services/storageService';
 import { DealCurrency, Language, Reel, UserProfile } from '../types';
 import { compressBannerImageToDataUrl, getInitials } from '../utils/avatar';
 import { extractYouTubeId, getYouTubeThumbnailUrl } from '../utils/video';
@@ -26,16 +27,22 @@ export function PublishModal({
   onUpdate,
 }: PublishModalProps) {
   const t = getText(lang);
+  const coverFileRef = useRef<HTMLInputElement>(null);
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   const [videoUrl, setVideoUrl] = useState('');
-  const [coverUrl, setCoverUrl] = useState('');
   const [captionAr, setCaptionAr] = useState('');
-  const [captionEn, setCaptionEn] = useState('');
   const [countryId, setCountryId] = useState('ma');
   const [cityId, setCityId] = useState('agadir');
   const [neighborhoodId, setNeighborhoodId] = useState('taddart');
   const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Optional device-only Cover Image upload (compressed & uploaded to Firebase Storage)
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverObjectUrl, setCoverObjectUrl] = useState<string | null>(null);
+  const [removedExistingCover, setRemovedExistingCover] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   // Optional Store & Deal Banner state
   const [enableBanner, setEnableBanner] = useState(false);
@@ -61,19 +68,19 @@ export function PublishModal({
     if (!open) return;
     setError(null);
     setBannerImageError(null);
+    setCoverError(null);
+    setUploadingCover(false);
+    setCoverFile(null);
+    setCoverObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setRemovedExistingCover(false);
     setShowAdvanced(false);
 
     if (editingReel) {
       setVideoUrl(editingReel.videoUrl);
-      const autoYt = extractYouTubeId(editingReel.videoUrl);
-      const autoYtThumb = autoYt ? getYouTubeThumbnailUrl(autoYt) : undefined;
-      setCoverUrl(
-        editingReel.posterUrl && editingReel.posterUrl !== autoYtThumb
-          ? editingReel.posterUrl
-          : ''
-      );
-      setCaptionAr(editingReel.captionAr);
-      setCaptionEn(editingReel.captionEn);
+      setCaptionAr(editingReel.captionAr || editingReel.captionEn);
       setCountryId(editingReel.countryId);
       setCityId(editingReel.cityId);
       setNeighborhoodId(editingReel.neighborhoodId);
@@ -115,9 +122,7 @@ export function PublishModal({
       }
     } else {
       setVideoUrl('');
-      setCoverUrl('');
       setCaptionAr('');
-      setCaptionEn('');
       setCountryId('ma');
       setCityId('agadir');
       setNeighborhoodId('taddart');
@@ -134,6 +139,13 @@ export function PublishModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editingReel?.id]);
+
+  // Revoke any temporary object URL on unmount or change to avoid memory leaks
+  useEffect(() => {
+    return () => {
+      if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl);
+    };
+  }, [coverObjectUrl]);
 
   // Keep untouched default poll labels aligned with active language when creating
   useEffect(() => {
@@ -216,15 +228,45 @@ export function PublishModal({
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleCoverFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setCoverError(t.publish.coverInvalidError);
+      return;
+    }
+
+    setCoverError(null);
+    setCoverFile(file);
+    setRemovedExistingCover(false);
+    setCoverObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
+  };
+
+  const handleRemoveCover = () => {
+    setCoverFile(null);
+    setCoverError(null);
+    setRemovedExistingCover(true);
+    setCoverObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (uploadingCover) return;
+
     const cleanUrl = videoUrl.trim();
     if (!/^https?:\/\/.+/i.test(cleanUrl)) {
       setError(t.publish.errorUrl);
       return;
     }
 
-    const cleanCapAr = captionAr.trim() || captionEn.trim();
+    const cleanCapAr = captionAr.trim();
     if (!cleanCapAr) {
       setError(t.publish.errorCaption);
       return;
@@ -257,13 +299,26 @@ export function PublishModal({
         ? cleanBannerImg
         : undefined;
 
-    const cleanCoverUrl = coverUrl.trim();
-    const validCustomCover = /^https?:\/\/.+/i.test(cleanCoverUrl)
-      ? cleanCoverUrl
-      : undefined;
     const ytId = extractYouTubeId(cleanUrl);
-    const resolvedPosterUrl =
-      validCustomCover ?? (ytId ? getYouTubeThumbnailUrl(ytId) : undefined);
+    const autoYtPoster = ytId ? getYouTubeThumbnailUrl(ytId) : undefined;
+    let resolvedPosterUrl: string | undefined = removedExistingCover
+      ? autoYtPoster
+      : editingReel?.posterUrl || autoYtPoster;
+
+    if (coverFile) {
+      setUploadingCover(true);
+      setCoverError(null);
+      setError(null);
+      try {
+        resolvedPosterUrl = await uploadReelCoverImage(coverFile, profile.uid);
+      } catch (err) {
+        const message = getStorageErrorMessage(err, lang);
+        setCoverError(message);
+        setUploadingCover(false);
+        return;
+      }
+      setUploadingCover(false);
+    }
 
     const existingPoll = editingReel?.poll;
     const builtPoll = hasValidPoll
@@ -321,8 +376,8 @@ export function PublishModal({
         ...editingReel,
         videoUrl: cleanUrl,
         posterUrl: resolvedPosterUrl,
-        captionAr: captionAr.trim() || cleanCapAr,
-        captionEn: captionEn.trim() || cleanCapAr,
+        captionAr: cleanCapAr,
+        captionEn: cleanCapAr,
         countryId,
         cityId,
         neighborhoodId,
@@ -346,8 +401,8 @@ export function PublishModal({
       id: `reel-user-${Date.now()}`,
       videoUrl: cleanUrl,
       posterUrl: resolvedPosterUrl,
-      captionAr: captionAr.trim() || cleanCapAr,
-      captionEn: captionEn.trim() || cleanCapAr,
+      captionAr: cleanCapAr,
+      captionEn: cleanCapAr,
       creatorName: profile.name,
       creatorHandle: profile.handle,
       creatorInitials: getInitials(profile.name),
@@ -432,10 +487,10 @@ export function PublishModal({
               className="w-full h-11 px-3.5 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
             />
 
-            {detectedYouTubeId && autoThumbnailUrl && (
+            {detectedYouTubeId && autoThumbnailUrl && !coverObjectUrl && (
               <div className="flex items-center gap-3 p-2.5 rounded-xl bg-rose-500/[0.08] border border-rose-400/25">
                 <img
-                  src={coverUrl.trim().startsWith('http') ? coverUrl.trim() : autoThumbnailUrl}
+                  src={autoThumbnailUrl}
                   alt={t.publish.youtubeBadge}
                   referrerPolicy="no-referrer"
                   className="w-20 h-12 rounded-lg object-cover border border-white/15 shrink-0"
@@ -449,6 +504,87 @@ export function PublishModal({
                   </p>
                 </div>
               </div>
+            )}
+          </div>
+
+          {/* Optional Device-Only Cover Image Upload (Firebase Storage) */}
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-zinc-200 block">
+              {t.publish.coverUploadLabel}
+            </span>
+            <input
+              ref={coverFileRef}
+              type="file"
+              accept="image/*"
+              onChange={handleCoverFileChange}
+              className="hidden"
+            />
+            {(() => {
+              const existingCover =
+                !removedExistingCover &&
+                editingReel?.posterUrl &&
+                editingReel.posterUrl !== autoThumbnailUrl
+                  ? editingReel.posterUrl
+                  : null;
+              const previewSrc = coverObjectUrl || existingCover || autoThumbnailUrl || null;
+              const hasCustomCover = Boolean(coverObjectUrl || existingCover);
+
+              return (
+                <div className="rounded-xl bg-zinc-900/70 border border-white/10 p-3 flex items-center gap-3">
+                  <div className="w-12 h-16 rounded-lg overflow-hidden bg-zinc-950 border border-white/10 flex items-center justify-center shrink-0">
+                    {previewSrc ? (
+                      <img
+                        src={previewSrc}
+                        alt={t.publish.coverUploadLabel}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImagePlus className="w-5 h-5 text-zinc-500" />
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={uploadingCover}
+                        onClick={() => coverFileRef.current?.click()}
+                        className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/16 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>
+                          {hasCustomCover ? t.publish.coverChangeBtn : t.publish.coverUploadBtn}
+                        </span>
+                      </button>
+
+                      {hasCustomCover && (
+                        <button
+                          type="button"
+                          disabled={uploadingCover}
+                          onClick={handleRemoveCover}
+                          className="h-8 px-2.5 rounded-lg bg-rose-500/12 hover:bg-rose-500/22 text-xs font-semibold text-rose-200 inline-flex items-center gap-1 transition-colors disabled:opacity-60"
+                        >
+                          <X className="w-3 h-3 shrink-0" />
+                          <span>{t.publish.coverRemoveBtn}</span>
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-zinc-400 leading-snug">
+                      {t.publish.coverUploadHint}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {coverError && (
+              <p
+                role="alert"
+                className="text-[11px] text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-lg px-3 py-1.5 break-words"
+              >
+                {coverError}
+              </p>
             )}
           </div>
 
@@ -533,36 +669,6 @@ export function PublishModal({
 
             {showAdvanced && (
               <div className="px-3.5 pb-3.5 pt-2 border-t border-white/8 space-y-3.5">
-                {/* Optional Cover Image URL */}
-                <label className="space-y-1 block">
-                  <span className="text-xs font-semibold text-zinc-300">
-                    {t.publish.coverUrlLabel}
-                  </span>
-                  <input
-                    type="url"
-                    dir="ltr"
-                    value={coverUrl}
-                    onChange={(e) => setCoverUrl(e.target.value)}
-                    placeholder={t.publish.coverUrlPlaceholder}
-                    className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
-                  />
-                </label>
-
-                {/* Optional English Caption */}
-                <label className="space-y-1 block">
-                  <span className="text-xs font-semibold text-zinc-300">
-                    {t.publish.captionEnLabel}
-                  </span>
-                  <textarea
-                    rows={2}
-                    dir="ltr"
-                    value={captionEn}
-                    onChange={(e) => setCaptionEn(e.target.value)}
-                    placeholder={t.publish.captionEnPlaceholder}
-                    className="w-full p-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
-                  />
-                </label>
-
                 {/* Optional Store & Deal Banner Toggle + Dedicated Banner Image */}
                 <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-400/25 p-3.5 space-y-3">
             <div className="flex items-start justify-between gap-3">
@@ -819,16 +925,25 @@ export function PublishModal({
           <div className="pt-2 pb-4 md:pb-0 flex items-center justify-end gap-2">
             <button
               type="button"
+              disabled={uploadingCover}
               onClick={onClose}
-              className="h-11 px-4 rounded-xl bg-white/8 text-sm font-semibold text-zinc-200 hover:bg-white/14"
+              className="h-11 px-4 rounded-xl bg-white/8 text-sm font-semibold text-zinc-200 hover:bg-white/14 disabled:opacity-50"
             >
               {t.publish.cancel}
             </button>
             <button
               type="submit"
-              className="h-11 px-6 rounded-xl gradient-cta text-white text-sm font-bold hover:brightness-110 transition"
+              disabled={uploadingCover}
+              className="h-11 px-6 rounded-xl gradient-cta text-white text-sm font-bold hover:brightness-110 transition inline-flex items-center justify-center gap-2 disabled:opacity-75 disabled:cursor-wait"
             >
-              {isEditing ? t.publish.saveChanges : t.publish.submit}
+              {uploadingCover && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+              <span>
+                {uploadingCover
+                  ? t.publish.coverUploading
+                  : isEditing
+                    ? t.publish.saveChanges
+                    : t.publish.submit}
+              </span>
             </button>
           </div>
         </form>
