@@ -33,6 +33,7 @@ import {
   SharePayload,
   UserProfile,
 } from './types';
+import { markUserAudioUnlocked, stopAllActivePlayers } from './utils/activeMediaPlayer';
 import { getInitials } from './utils/avatar';
 import { applyDocumentSeo, buildShareUrl } from './utils/seo';
 import {
@@ -166,6 +167,9 @@ export default function App() {
       return;
     }
 
+    if (activeTab !== 'feed') {
+      stopAllActivePlayers();
+    }
     if (activeTab === 'feed' && activeReel) {
       const loc = formatLocationBreadcrumb(
         activeReel.countryId,
@@ -894,7 +898,10 @@ export default function App() {
               savedReelIds={state.savedReelIds}
               reportedReelIds={state.reportedReelIds}
               onSelectReel={setActiveReelId}
-              onToggleMute={() => setMuted((prev) => !prev)}
+              onToggleMute={() => {
+                markUserAudioUnlocked();
+                setMuted((prev) => !prev);
+              }}
               onToggleLike={handleToggleLike}
               onToggleSave={handleToggleSave}
               onShare={handleShareReel}

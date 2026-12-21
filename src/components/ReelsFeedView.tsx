@@ -73,6 +73,20 @@ export function ReelsFeedView({
   const mobileContainerRef = useRef<HTMLDivElement>(null);
   const [commentsSheetOpen, setCommentsSheetOpen] = useState(false);
   const [mobileCommentText, setMobileCommentText] = useState('');
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 768px)').matches
+      : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopViewport(e.matches);
+    setIsDesktopViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const activeIndex = Math.max(
     0,
@@ -215,12 +229,12 @@ export function ReelsFeedView({
           </div>
 
           <div className="relative h-[calc(100%-8px)] max-h-[840px] aspect-[9/16] rounded-2xl overflow-hidden shadow-2xl shadow-black/70 border border-white/10 shrink-0">
-            {activeReel && (
+            {isDesktopViewport && activeReel && (
               <ReelVideoPlayer
-                key={activeReel.id}
+                key={`desktop-${activeReel.id}`}
                 reel={activeReel}
                 lang={lang}
-                isActive
+                isActive={isDesktopViewport}
                 muted={muted}
                 onToggleMute={onToggleMute}
                 hideOverlays={cleanMode}
@@ -329,7 +343,7 @@ export function ReelsFeedView({
               <ReelVideoPlayer
                 reel={reel}
                 lang={lang}
-                isActive={isCurrent}
+                isActive={!isDesktopViewport && isCurrent}
                 muted={muted}
                 onToggleMute={onToggleMute}
                 showMuteControl={false}

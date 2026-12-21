@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Loader2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { getText } from '../data/translations';
 import { useResolvedCoverUrl } from '../hooks/useResolvedCoverUrl';
 import { Language, Reel } from '../types';
+import {
+  claimActivePlayer,
+  clearBrowserMediaSession,
+  isActivePlayer,
+  isUserAudioUnlocked,
+  releaseActivePlayer,
+} from '../utils/activeMediaPlayer';
 import {
   extractYouTubeId,
   getReelCoverUrl,
@@ -34,14 +41,17 @@ export function ReelVideoPlayer({
   className = '',
 }: ReelVideoPlayerProps) {
   const t = getText(lang);
+  const reactId = useId();
+  const playerId = `${reel.id}::${reactId}`;
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const syncTimerRef = useRef<number | null>(null);
   const flashTimerRef = useRef<number | null>(null);
   const introTimerRef = useRef<number | null>(null);
-  const latestMutedRef = useRef(muted);
-  const latestIsActiveRef = useRef(isActive);
+  const latestMutedRef = useRef(true);
+  const latestIsActiveRef = useRef(false);
   const latestIsPlayingRef = useRef(true);
+  const latestIntroVisibleRef = useRef(true);
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [videoFailed, setVideoFailed] = useState(false);
@@ -49,21 +59,130 @@ export function ReelVideoPlayer({
   const [isBuffering, setIsBuffering] = useState(true);
   const [progress, setProgress] = useState(0);
   const [showCenterFlash, setShowCenterFlash] = useState(false);
+  const [hasPlayerLock, setHasPlayerLock] = useState(false);
+  const [pageHidden, setPageHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
 
   const youtubeId = extractYouTubeId(reel.videoUrl);
   const rawCoverUrl = getReelCoverUrl(reel);
   const coverUrl = useResolvedCoverUrl(rawCoverUrl);
   const [showIntroCover, setShowIntroCover] = useState(Boolean(rawCoverUrl));
 
-  latestMutedRef.current = muted;
-  latestIsActiveRef.current = isActive;
-  latestIsPlayingRef.current = isPlaying;
+  const isPlayableNow = isActive && !pageHidden && hasPlayerLock;
+  const introOverlayVisible = Boolean(coverUrl && !posterFailed && showIntroCover);
+  // Only allow unmuted audio for the single active owner AFTER explicit user interaction and after the 2000ms cover
+  const canEmitAudio =
+    isPlayableNow && !muted && !introOverlayVisible && isUserAudioUnlocked();
+  const effectiveMuted = !canEmitAudio;
 
-  // Always start YouTube/Shorts embeds with autoplay=1&mute=1 so browsers never block background autoplay
+  latestMutedRef.current = effectiveMuted;
+  latestIsActiveRef.current = isPlayableNow;
+  latestIsPlayingRef.current = isPlaying;
+  latestIntroVisibleRef.current = introOverlayVisible;
+
+  // Always start YouTube/Shorts embeds with autoplay=1&mute=1 so browsers allow silent background start
   const embedSrc = useMemo(() => {
     if (!youtubeId) return null;
     return getYouTubeEmbedUrl(youtubeId, true);
   }, [youtubeId]);
+
+  const stopAndUnloadMedia = useCallback(() => {
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+
+    const video = videoRef.current;
+    if (video) {
+      try {
+        video.muted = true;
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {
+        // Ignore teardown errors on detached elements
+      }
+    }
+
+    const iframe = iframeRef.current;
+    if (iframe) {
+      postYouTubeCommand(iframe, 'mute');
+      postYouTubeCommand(iframe, 'pauseVideo');
+      postYouTubeCommand(iframe, 'stopVideo');
+      try {
+        iframe.src = 'about:blank';
+      } catch {
+        // Ignore cross-origin teardown restrictions
+      }
+    }
+
+    clearBrowserMediaSession();
+  }, []);
+
+  // Claim exclusive global activePlayerId when active & visible; immediately evict any prior player
+  useEffect(() => {
+    if (!isActive || pageHidden) {
+      setHasPlayerLock(false);
+      stopAndUnloadMedia();
+      releaseActivePlayer(playerId);
+      return;
+    }
+
+    claimActivePlayer(playerId, () => {
+      setHasPlayerLock(false);
+      stopAndUnloadMedia();
+    });
+    setHasPlayerLock(true);
+
+    return () => {
+      stopAndUnloadMedia();
+      releaseActivePlayer(playerId);
+    };
+  }, [isActive, pageHidden, playerId, stopAndUnloadMedia]);
+
+  // Track page visibility / pagehide / pageshow to tear down active media sessions immediately
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        setPageHidden(true);
+        setHasPlayerLock(false);
+        if (introTimerRef.current) {
+          window.clearTimeout(introTimerRef.current);
+          introTimerRef.current = null;
+        }
+        stopAndUnloadMedia();
+        releaseActivePlayer(playerId);
+      } else {
+        setPageHidden(false);
+      }
+    };
+
+    const handlePageHide = () => {
+      setPageHidden(true);
+      setHasPlayerLock(false);
+      if (introTimerRef.current) {
+        window.clearTimeout(introTimerRef.current);
+        introTimerRef.current = null;
+      }
+      stopAndUnloadMedia();
+      releaseActivePlayer(playerId);
+    };
+
+    const handlePageShow = () => {
+      setPageHidden(document.hidden);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [playerId, stopAndUnloadMedia]);
 
   // Reset transient media state when switching to a different reel/source
   useEffect(() => {
@@ -85,8 +204,8 @@ export function ReelVideoPlayer({
       introTimerRef.current = null;
     }
 
-    if (!isActive || !rawCoverUrl) {
-      setShowIntroCover(Boolean(!isActive && rawCoverUrl));
+    if (!isPlayableNow || !rawCoverUrl) {
+      setShowIntroCover(Boolean(!isPlayableNow && rawCoverUrl));
       return;
     }
 
@@ -102,7 +221,7 @@ export function ReelVideoPlayer({
         introTimerRef.current = null;
       }
     };
-  }, [isActive, reel.id, reel.videoUrl, rawCoverUrl]);
+  }, [isPlayableNow, reel.id, reel.videoUrl, rawCoverUrl]);
 
   // Dismiss intro immediately if cover image fails to load
   useEffect(() => {
@@ -114,32 +233,37 @@ export function ReelVideoPlayer({
     setShowIntroCover(false);
   }, [posterFailed]);
 
-  const introOverlayVisible = Boolean(coverUrl && !posterFailed && showIntroCover);
-
-  // Immediately load & play direct MP4 in the background (fallback to muted if browser blocks unmuted autoplay)
+  // Immediately load & play direct MP4 silently in the background; unload completely when inactive/hidden
   useEffect(() => {
     if (youtubeId) return;
     const video = videoRef.current;
     if (!video || videoFailed) return;
 
-    if (!isActive) {
-      video.muted = true;
-      video.pause();
+    if (!isPlayableNow) {
+      try {
+        video.muted = true;
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {
+        // Ignore teardown errors
+      }
+      clearBrowserMediaSession();
       return;
     }
 
     if (!isPlaying) {
       video.pause();
       setIsBuffering(false);
+      clearBrowserMediaSession();
       return;
     }
 
-    video.muted = muted;
+    video.muted = effectiveMuted;
     const playPromise = video.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
         if (!latestIsActiveRef.current || !latestIsPlayingRef.current) return;
-        // Retry muted so playback starts reliably behind the cover overlay
         video.muted = true;
         const retryPromise = video.play();
         if (retryPromise && typeof retryPromise.catch === 'function') {
@@ -149,11 +273,11 @@ export function ReelVideoPlayer({
         }
       });
     }
-  }, [youtubeId, isActive, isPlaying, muted, videoFailed]);
+  }, [youtubeId, isPlayableNow, isPlaying, effectiveMuted, videoFailed]);
 
   // Listen for YouTube IFrame player state updates to track real buffering vs playing
   useEffect(() => {
-    if (!youtubeId || !isActive) return;
+    if (!youtubeId || !isPlayableNow) return;
 
     const onMessage = (event: MessageEvent) => {
       if (typeof event.origin !== 'string' || !event.origin.includes('youtube')) return;
@@ -169,11 +293,18 @@ export function ReelVideoPlayer({
       if (!data) return;
 
       const playerState = data.info?.playerState;
-      // 1 = playing, 3 = buffering, 2 = paused, 0 = ended
       if (playerState === 1) {
         setIsBuffering(false);
-        if (!latestMutedRef.current) {
+        // Never auto-unmute during the 2000ms cover intro or without active ownership + user audio unlock
+        if (
+          isActivePlayer(playerId) &&
+          !latestMutedRef.current &&
+          !latestIntroVisibleRef.current &&
+          isUserAudioUnlocked()
+        ) {
           postYouTubeCommand(iframe, 'unMute');
+        } else {
+          postYouTubeCommand(iframe, 'mute');
         }
       } else if (playerState === 3) {
         setIsBuffering(true);
@@ -184,7 +315,7 @@ export function ReelVideoPlayer({
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [youtubeId, isActive, reel.id]);
+  }, [youtubeId, isPlayableNow, reel.id, playerId]);
 
   // Sync YouTube IFrame play/pause and mute commands via postMessage
   useEffect(() => {
@@ -192,42 +323,36 @@ export function ReelVideoPlayer({
     const iframe = iframeRef.current;
     if (!iframe) return;
 
-    if (!isActive) {
+    if (!isPlayableNow || !isActivePlayer(playerId)) {
       postYouTubeCommand(iframe, 'mute');
       postYouTubeCommand(iframe, 'pauseVideo');
+      postYouTubeCommand(iframe, 'stopVideo');
+      clearBrowserMediaSession();
       return;
     }
 
     postYouTubeCommand(iframe, isPlaying ? 'playVideo' : 'pauseVideo');
-    postYouTubeCommand(iframe, muted ? 'mute' : 'unMute');
-  }, [youtubeId, isActive, isPlaying, muted]);
+    postYouTubeCommand(iframe, effectiveMuted ? 'mute' : 'unMute');
+  }, [youtubeId, isPlayableNow, isPlaying, effectiveMuted, playerId]);
 
-  // Guarantee YouTube iframe and timers are cleaned up on unmount or reel swap
-  useEffect(() => {
-    if (!youtubeId) return;
-    const currentIframe = iframeRef.current;
-    return () => {
-      postYouTubeCommand(currentIframe, 'mute');
-      postYouTubeCommand(currentIframe, 'pauseVideo');
-    };
-  }, [youtubeId, reel.id]);
-
-  // Ambient progress simulation when using poster fallback on MP4 errors
-  useEffect(() => {
-    if (youtubeId || !videoFailed || !isActive || !isPlaying) return;
-    const interval = window.setInterval(() => {
-      setProgress((prev) => (prev >= 100 ? 0 : prev + 1.25));
-    }, 200);
-    return () => window.clearInterval(interval);
-  }, [youtubeId, videoFailed, isActive, isPlaying]);
-
+  // Always stop, unload, and clear MediaSession when leaving this reel or unmounting
   useEffect(() => {
     return () => {
       if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
       if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
       if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
+      stopAndUnloadMedia();
     };
-  }, []);
+  }, [reel.id, youtubeId, stopAndUnloadMedia]);
+
+  // Ambient progress simulation when using poster fallback on MP4 errors
+  useEffect(() => {
+    if (youtubeId || !videoFailed || !isPlayableNow || !isPlaying) return;
+    const interval = window.setInterval(() => {
+      setProgress((prev) => (prev >= 100 ? 0 : prev + 1.25));
+    }, 200);
+    return () => window.clearInterval(interval);
+  }, [youtubeId, videoFailed, isPlayableNow, isPlaying]);
 
   const handleTogglePlay = () => {
     if (introOverlayVisible) {
@@ -237,15 +362,21 @@ export function ReelVideoPlayer({
       }
       setShowIntroCover(false);
       setIsPlaying(true);
-      if (youtubeId && iframeRef.current) {
+      if (youtubeId && iframeRef.current && isActivePlayer(playerId)) {
         postYouTubeCommand(iframeRef.current, 'playVideo');
-        if (!latestMutedRef.current) {
+        if (!muted && isUserAudioUnlocked()) {
           postYouTubeCommand(iframeRef.current, 'unMute');
         }
       }
       return;
     }
-    setIsPlaying((prev) => !prev);
+    setIsPlaying((prev) => {
+      const next = !prev;
+      if (!next) {
+        clearBrowserMediaSession();
+      }
+      return next;
+    });
     setShowCenterFlash(true);
     if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
     flashTimerRef.current = window.setTimeout(() => setShowCenterFlash(false), 600);
@@ -268,12 +399,14 @@ export function ReelVideoPlayer({
     const sync = () => {
       const target = iframeRef.current;
       if (!target) return;
-      if (!latestIsActiveRef.current) {
+      if (!latestIsActiveRef.current || !isActivePlayer(playerId)) {
         postYouTubeCommand(target, 'mute');
         postYouTubeCommand(target, 'pauseVideo');
+        postYouTubeCommand(target, 'stopVideo');
+        clearBrowserMediaSession();
         return;
       }
-      // Kick off muted playback immediately so background autoplay always succeeds
+      // Always start muted in the background (never auto-unmute during intro)
       postYouTubeCommand(target, 'mute');
       if (latestIsPlayingRef.current) {
         postYouTubeCommand(target, 'playVideo');
@@ -286,14 +419,17 @@ export function ReelVideoPlayer({
     if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(() => {
       const target = iframeRef.current;
-      if (!target || !latestIsActiveRef.current) return;
+      if (!target || !latestIsActiveRef.current || !isActivePlayer(playerId)) return;
       if (latestIsPlayingRef.current) {
         postYouTubeCommand(target, 'playVideo');
       }
-      if (!latestMutedRef.current) {
+      if (
+        !latestMutedRef.current &&
+        !latestIntroVisibleRef.current &&
+        isUserAudioUnlocked()
+      ) {
         postYouTubeCommand(target, 'unMute');
       }
-      // Avoid leaving spinner stuck forever if YouTube suppresses state events
       setIsBuffering(false);
     }, 600);
   };
@@ -305,7 +441,7 @@ export function ReelVideoPlayer({
   };
 
   const showBufferingSpinner =
-    isActive && isPlaying && !introOverlayVisible && isBuffering && !videoFailed;
+    isPlayableNow && isPlaying && !introOverlayVisible && isBuffering && !videoFailed;
 
   if (youtubeId && embedSrc) {
     return (
@@ -329,8 +465,8 @@ export function ReelVideoPlayer({
           />
         )}
 
-        {/* Mounted immediately when active so loading & autoplay run behind the 2000ms cover */}
-        {isActive && (
+        {/* Mounted immediately when active & visible so loading/autoplay run silently behind the 2000ms cover; unmounted on scroll/hide */}
+        {isPlayableNow && (
           <iframe
             ref={iframeRef}
             key={`${reel.id}-${youtubeId}`}
@@ -442,21 +578,21 @@ export function ReelVideoPlayer({
           referrerPolicy="no-referrer"
           onError={() => setPosterFailed(true)}
           className={`absolute inset-0 w-full h-full object-cover ${
-            videoFailed && isActive && isPlaying ? 'animate-cinema-pan' : ''
+            videoFailed && isPlayableNow && isPlaying ? 'animate-cinema-pan' : ''
           }`}
         />
       )}
 
-      {!videoFailed && (
+      {!videoFailed && isPlayableNow && (
         <video
           ref={videoRef}
           src={reel.videoUrl}
           poster={coverUrl}
           playsInline
-          autoPlay={isActive}
+          autoPlay
           loop
-          muted={muted || !isActive}
-          preload={isActive ? 'auto' : 'metadata'}
+          muted={effectiveMuted}
+          preload="auto"
           onCanPlay={() => setIsBuffering(false)}
           onPlaying={() => setIsBuffering(false)}
           onWaiting={() => setIsBuffering(true)}

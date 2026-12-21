@@ -56,7 +56,7 @@ export function getYouTubeEmbedUrl(videoId: string, initialMuted = true): string
   return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=${muteFlag}&loop=1&playlist=${videoId}&controls=0&modestbranding=1&iv_load_policy=3&disablekb=1&enablejsapi=1&rel=0&playsinline=1${originParam}`;
 }
 
-export type YouTubeCommand = 'mute' | 'unMute' | 'playVideo' | 'pauseVideo';
+export type YouTubeCommand = 'mute' | 'unMute' | 'playVideo' | 'pauseVideo' | 'stopVideo';
 
 export function postYouTubeCommand(
   iframe: HTMLIFrameElement | null,
