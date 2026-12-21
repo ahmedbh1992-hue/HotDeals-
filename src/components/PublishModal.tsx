@@ -1,7 +1,6 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Plus, ShieldCheck, Store, Trash2, X } from 'lucide-react';
+import { ChevronDown, ImagePlus, Plus, ShieldCheck, Store, Trash2, X } from 'lucide-react';
 import { COUNTRIES } from '../data/locations';
-import { SAMPLE_MP4_PRESETS } from '../data/seedData';
 import { getText } from '../data/translations';
 import { DealCurrency, Language, Reel, UserProfile } from '../types';
 import { compressBannerImageToDataUrl, getInitials } from '../utils/avatar';
@@ -29,16 +28,17 @@ export function PublishModal({
   const t = getText(lang);
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
-  const [videoUrl, setVideoUrl] = useState(SAMPLE_MP4_PRESETS[0].url);
+  const [videoUrl, setVideoUrl] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [captionAr, setCaptionAr] = useState('');
   const [captionEn, setCaptionEn] = useState('');
   const [countryId, setCountryId] = useState('ma');
   const [cityId, setCityId] = useState('agadir');
   const [neighborhoodId, setNeighborhoodId] = useState('taddart');
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // Optional Store & Deal Banner state
-  const [enableBanner, setEnableBanner] = useState(true);
+  const [enableBanner, setEnableBanner] = useState(false);
   const [storeName, setStoreName] = useState('');
   const [dealTitle, setDealTitle] = useState('');
   const [priceInput, setPriceInput] = useState('');
@@ -48,7 +48,7 @@ export function PublishModal({
   const [promoUrl, setPromoUrl] = useState('');
 
   // Optional Poll state
-  const [enablePoll, setEnablePoll] = useState(true);
+  const [enablePoll, setEnablePoll] = useState(false);
   const [pollQuestion, setPollQuestion] = useState<string>(t.deal.defaultPollQuestion);
   const [pollOptions, setPollOptions] = useState<string[]>([...t.deal.defaultPollOptions]);
 
@@ -61,6 +61,7 @@ export function PublishModal({
     if (!open) return;
     setError(null);
     setBannerImageError(null);
+    setShowAdvanced(false);
 
     if (editingReel) {
       setVideoUrl(editingReel.videoUrl);
@@ -113,21 +114,21 @@ export function PublishModal({
         setPollOptions([...t.deal.defaultPollOptions]);
       }
     } else {
-      setVideoUrl(SAMPLE_MP4_PRESETS[0].url);
+      setVideoUrl('');
       setCoverUrl('');
       setCaptionAr('');
       setCaptionEn('');
       setCountryId('ma');
       setCityId('agadir');
       setNeighborhoodId('taddart');
-      setEnableBanner(true);
+      setEnableBanner(false);
       setStoreName('');
       setDealTitle('');
       setPriceInput('');
       setCurrency('MAD');
       setBannerImageUrl('');
       setPromoUrl('');
-      setEnablePoll(true);
+      setEnablePoll(false);
       setPollQuestion(t.deal.defaultPollQuestion);
       setPollOptions([...t.deal.defaultPollOptions]);
     }
@@ -430,19 +431,6 @@ export function PublishModal({
               placeholder={t.publish.videoUrlPlaceholder}
               className="w-full h-11 px-3.5 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
             />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-zinc-500">{t.publish.sampleVideos}</span>
-              {SAMPLE_MP4_PRESETS.map((preset) => (
-                <button
-                  key={preset.url}
-                  type="button"
-                  onClick={() => setVideoUrl(preset.url)}
-                  className="text-[11px] px-2.5 py-1 rounded-lg bg-white/6 hover:bg-white/14 text-zinc-300 transition-colors"
-                >
-                  {lang === 'ar' ? preset.labelAr : preset.labelEn}
-                </button>
-              ))}
-            </div>
 
             {detectedYouTubeId && autoThumbnailUrl && (
               <div className="flex items-center gap-3 p-2.5 rounded-xl bg-rose-500/[0.08] border border-rose-400/25">
@@ -462,46 +450,19 @@ export function PublishModal({
                 </div>
               </div>
             )}
-
-            <label className="space-y-1 block pt-1">
-              <span className="text-[11px] font-medium text-zinc-400">
-                {t.publish.coverUrlLabel}
-              </span>
-              <input
-                type="url"
-                dir="ltr"
-                value={coverUrl}
-                onChange={(e) => setCoverUrl(e.target.value)}
-                placeholder={t.publish.coverUrlPlaceholder}
-                className="w-full h-9 px-3 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
-              />
-            </label>
           </div>
 
-          {/* Captions */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="space-y-1.5 block">
-              <span className="text-xs font-semibold text-zinc-200">{t.publish.captionArLabel}</span>
-              <textarea
-                rows={2}
-                value={captionAr}
-                onChange={(e) => setCaptionAr(e.target.value)}
-                placeholder={t.publish.captionArPlaceholder}
-                className="w-full p-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
-              />
-            </label>
-            <label className="space-y-1.5 block">
-              <span className="text-xs font-semibold text-zinc-200">{t.publish.captionEnLabel}</span>
-              <textarea
-                rows={2}
-                dir="ltr"
-                value={captionEn}
-                onChange={(e) => setCaptionEn(e.target.value)}
-                placeholder={t.publish.captionEnPlaceholder}
-                className="w-full p-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
-              />
-            </label>
-          </div>
+          {/* Single Simple Caption */}
+          <label className="space-y-1.5 block">
+            <span className="text-xs font-semibold text-zinc-200">{t.publish.captionLabel}</span>
+            <textarea
+              rows={2}
+              value={captionAr}
+              onChange={(e) => setCaptionAr(e.target.value)}
+              placeholder={t.publish.captionPlaceholder}
+              className="w-full p-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
+            />
+          </label>
 
           {/* 3-Level Location Selector */}
           <div className="space-y-1.5">
@@ -547,8 +508,63 @@ export function PublishModal({
             </div>
           </div>
 
-          {/* Optional Store & Deal Banner Toggle + Dedicated Banner Image */}
-          <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-400/25 p-3.5 space-y-3">
+          {/* Collapsible Additional Options (Closed by Default) */}
+          <div className="rounded-xl bg-white/[0.03] border border-white/10 overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((prev) => !prev)}
+              className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-start hover:bg-white/[0.04] transition-colors"
+            >
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-zinc-100 block">
+                  {t.publish.advancedToggle}
+                </span>
+                <span className="text-[11px] text-zinc-400 block truncate mt-0.5">
+                  {t.publish.advancedHint}
+                </span>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
+                  showAdvanced ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showAdvanced && (
+              <div className="px-3.5 pb-3.5 pt-2 border-t border-white/8 space-y-3.5">
+                {/* Optional Cover Image URL */}
+                <label className="space-y-1 block">
+                  <span className="text-xs font-semibold text-zinc-300">
+                    {t.publish.coverUrlLabel}
+                  </span>
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={coverUrl}
+                    onChange={(e) => setCoverUrl(e.target.value)}
+                    placeholder={t.publish.coverUrlPlaceholder}
+                    className="w-full h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
+                  />
+                </label>
+
+                {/* Optional English Caption */}
+                <label className="space-y-1 block">
+                  <span className="text-xs font-semibold text-zinc-300">
+                    {t.publish.captionEnLabel}
+                  </span>
+                  <textarea
+                    rows={2}
+                    dir="ltr"
+                    value={captionEn}
+                    onChange={(e) => setCaptionEn(e.target.value)}
+                    placeholder={t.publish.captionEnPlaceholder}
+                    className="w-full p-3 rounded-xl bg-zinc-900 border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500"
+                  />
+                </label>
+
+                {/* Optional Store & Deal Banner Toggle + Dedicated Banner Image */}
+                <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-400/25 p-3.5 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-0.5 min-w-0">
                 <p className="text-xs font-bold text-white">{t.publish.bannerToggle}</p>
@@ -793,6 +809,9 @@ export function PublishModal({
                     <span>{t.publish.addOption}</span>
                   </button>
                 )}
+              </div>
+            )}
+          </div>
               </div>
             )}
           </div>

@@ -19,6 +19,7 @@ import {
   completeGoogleRedirectIfNeeded,
   signOutFromFirebase,
   subscribeToFirebaseAuth,
+  updateUserDisplayName,
 } from './services/authService';
 import {
   EscrowMessage,
@@ -521,6 +522,11 @@ export default function App() {
   const handleUpdateProfile = useCallback(
     (profile: UserProfile) => {
       setState((prev) => propagateProfileUpdate(prev, profile));
+      if (profile.provider === 'google' && profile.isAuthenticated) {
+        void updateUserDisplayName(profile.name, profile.uid).catch((err) => {
+          console.error('Failed to persist updated display name:', err);
+        });
+      }
       showToast(t.toasts.profileUpdated);
     },
     [propagateProfileUpdate, showToast, t.toasts.profileUpdated]
