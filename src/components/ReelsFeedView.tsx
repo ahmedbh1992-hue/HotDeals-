@@ -217,6 +217,7 @@ export function ReelsFeedView({
           <div className="relative h-[calc(100%-8px)] max-h-[840px] aspect-[9/16] rounded-2xl overflow-hidden shadow-2xl shadow-black/70 border border-white/10 shrink-0">
             {activeReel && (
               <ReelVideoPlayer
+                key={activeReel.id}
                 reel={activeReel}
                 lang={lang}
                 isActive

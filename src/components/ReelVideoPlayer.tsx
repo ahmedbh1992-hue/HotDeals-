@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Loader2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { getText } from '../data/translations';
 import { useResolvedCoverUrl } from '../hooks/useResolvedCoverUrl';
 import { Language, Reel } from '../types';
@@ -37,29 +37,39 @@ export function ReelVideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const syncTimerRef = useRef<number | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+  const introTimerRef = useRef<number | null>(null);
+  const latestMutedRef = useRef(muted);
+  const latestIsActiveRef = useRef(isActive);
+  const latestIsPlayingRef = useRef(true);
+
   const [isPlaying, setIsPlaying] = useState(true);
   const [videoFailed, setVideoFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(true);
   const [progress, setProgress] = useState(0);
   const [showCenterFlash, setShowCenterFlash] = useState(false);
-  const flashTimerRef = useRef<number | null>(null);
-  const introTimerRef = useRef<number | null>(null);
 
   const youtubeId = extractYouTubeId(reel.videoUrl);
   const rawCoverUrl = getReelCoverUrl(reel);
   const coverUrl = useResolvedCoverUrl(rawCoverUrl);
   const [showIntroCover, setShowIntroCover] = useState(Boolean(rawCoverUrl));
 
-  // Capture initial mute flag per reel/video ID so toggling Sound never reloads the iframe
+  latestMutedRef.current = muted;
+  latestIsActiveRef.current = isActive;
+  latestIsPlayingRef.current = isPlaying;
+
+  // Always start YouTube/Shorts embeds with autoplay=1&mute=1 so browsers never block background autoplay
   const embedSrc = useMemo(() => {
     if (!youtubeId) return null;
-    return getYouTubeEmbedUrl(youtubeId, muted);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reel.id, youtubeId]);
+    return getYouTubeEmbedUrl(youtubeId, true);
+  }, [youtubeId]);
 
+  // Reset transient media state when switching to a different reel/source
   useEffect(() => {
     setVideoFailed(false);
     setPosterFailed(false);
+    setIsBuffering(true);
     setProgress(0);
     setIsPlaying(true);
   }, [reel.id, reel.videoUrl, reel.posterUrl]);
@@ -68,7 +78,7 @@ export function ReelVideoPlayer({
     setPosterFailed(false);
   }, [coverUrl]);
 
-  // Display cover overlay for 2000ms whenever a reel becomes active, then fade out and start playback
+  // Independent 2000ms cover intro overlay timer (never blocks or delays video mounting/playback)
   useEffect(() => {
     if (introTimerRef.current) {
       window.clearTimeout(introTimerRef.current);
@@ -94,7 +104,7 @@ export function ReelVideoPlayer({
     };
   }, [isActive, reel.id, reel.videoUrl, rawCoverUrl]);
 
-  // Do not hold playback waiting for a broken cover image
+  // Dismiss intro immediately if cover image fails to load
   useEffect(() => {
     if (!posterFailed) return;
     if (introTimerRef.current) {
@@ -106,7 +116,7 @@ export function ReelVideoPlayer({
 
   const introOverlayVisible = Boolean(coverUrl && !posterFailed && showIntroCover);
 
-  // Sync direct MP4 <video> play/pause and mute state immediately when active (force mute+pause when inactive)
+  // Immediately load & play direct MP4 in the background (fallback to muted if browser blocks unmuted autoplay)
   useEffect(() => {
     if (youtubeId) return;
     const video = videoRef.current;
@@ -118,20 +128,65 @@ export function ReelVideoPlayer({
       return;
     }
 
-    video.muted = muted;
-    if (isPlaying) {
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          // Autoplay may be blocked; poster remains visible and tap plays
-        });
-      }
-    } else {
+    if (!isPlaying) {
       video.pause();
+      setIsBuffering(false);
+      return;
+    }
+
+    video.muted = muted;
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        if (!latestIsActiveRef.current || !latestIsPlayingRef.current) return;
+        // Retry muted so playback starts reliably behind the cover overlay
+        video.muted = true;
+        const retryPromise = video.play();
+        if (retryPromise && typeof retryPromise.catch === 'function') {
+          retryPromise.catch(() => {
+            setIsBuffering(false);
+          });
+        }
+      });
     }
   }, [youtubeId, isActive, isPlaying, muted, videoFailed]);
 
-  // Sync YouTube IFrame API play/pause and mute state via postMessage
+  // Listen for YouTube IFrame player state updates to track real buffering vs playing
+  useEffect(() => {
+    if (!youtubeId || !isActive) return;
+
+    const onMessage = (event: MessageEvent) => {
+      if (typeof event.origin !== 'string' || !event.origin.includes('youtube')) return;
+      const iframe = iframeRef.current;
+      if (!iframe || event.source !== iframe.contentWindow) return;
+
+      let data: { event?: string; info?: { playerState?: number } } | null = null;
+      try {
+        data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      if (!data) return;
+
+      const playerState = data.info?.playerState;
+      // 1 = playing, 3 = buffering, 2 = paused, 0 = ended
+      if (playerState === 1) {
+        setIsBuffering(false);
+        if (!latestMutedRef.current) {
+          postYouTubeCommand(iframe, 'unMute');
+        }
+      } else if (playerState === 3) {
+        setIsBuffering(true);
+      } else if (playerState === 2 || playerState === 0) {
+        setIsBuffering(false);
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [youtubeId, isActive, reel.id]);
+
+  // Sync YouTube IFrame play/pause and mute commands via postMessage
   useEffect(() => {
     if (!youtubeId) return;
     const iframe = iframeRef.current;
@@ -143,11 +198,11 @@ export function ReelVideoPlayer({
       return;
     }
 
-    postYouTubeCommand(iframe, muted ? 'mute' : 'unMute');
     postYouTubeCommand(iframe, isPlaying ? 'playVideo' : 'pauseVideo');
+    postYouTubeCommand(iframe, muted ? 'mute' : 'unMute');
   }, [youtubeId, isActive, isPlaying, muted]);
 
-  // Guarantee YouTube iframe is muted and paused on unmount or reel swap
+  // Guarantee YouTube iframe and timers are cleaned up on unmount or reel swap
   useEffect(() => {
     if (!youtubeId) return;
     const currentIframe = iframeRef.current;
@@ -182,6 +237,12 @@ export function ReelVideoPlayer({
       }
       setShowIntroCover(false);
       setIsPlaying(true);
+      if (youtubeId && iframeRef.current) {
+        postYouTubeCommand(iframeRef.current, 'playVideo');
+        if (!latestMutedRef.current) {
+          postYouTubeCommand(iframeRef.current, 'unMute');
+        }
+      }
       return;
     }
     setIsPlaying((prev) => !prev);
@@ -191,22 +252,50 @@ export function ReelVideoPlayer({
   };
 
   const handleIframeLoad = () => {
+    const iframe = iframeRef.current;
+    if (!iframe?.contentWindow) return;
+
+    // Subscribe to YouTube JS player state events
+    try {
+      iframe.contentWindow.postMessage(
+        JSON.stringify({ event: 'listening', id: reel.id, channel: 'widget' }),
+        '*'
+      );
+    } catch {
+      // Ignore cross-origin postMessage restrictions
+    }
+
     const sync = () => {
-      const iframe = iframeRef.current;
-      if (!iframe) return;
-      if (!isActive) {
-        postYouTubeCommand(iframe, 'mute');
-        postYouTubeCommand(iframe, 'pauseVideo');
+      const target = iframeRef.current;
+      if (!target) return;
+      if (!latestIsActiveRef.current) {
+        postYouTubeCommand(target, 'mute');
+        postYouTubeCommand(target, 'pauseVideo');
         return;
       }
-      postYouTubeCommand(iframe, muted ? 'mute' : 'unMute');
-      postYouTubeCommand(iframe, isPlaying ? 'playVideo' : 'pauseVideo');
+      // Kick off muted playback immediately so background autoplay always succeeds
+      postYouTubeCommand(target, 'mute');
+      if (latestIsPlayingRef.current) {
+        postYouTubeCommand(target, 'playVideo');
+      } else {
+        postYouTubeCommand(target, 'pauseVideo');
+      }
     };
 
     sync();
     if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-    // Retry once shortly after load in case YouTube JS player is still initializing
-    syncTimerRef.current = window.setTimeout(sync, 350);
+    syncTimerRef.current = window.setTimeout(() => {
+      const target = iframeRef.current;
+      if (!target || !latestIsActiveRef.current) return;
+      if (latestIsPlayingRef.current) {
+        postYouTubeCommand(target, 'playVideo');
+      }
+      if (!latestMutedRef.current) {
+        postYouTubeCommand(target, 'unMute');
+      }
+      // Avoid leaving spinner stuck forever if YouTube suppresses state events
+      setIsBuffering(false);
+    }, 600);
   };
 
   const handleTimeUpdate = () => {
@@ -215,13 +304,16 @@ export function ReelVideoPlayer({
     setProgress((video.currentTime / video.duration) * 100);
   };
 
+  const showBufferingSpinner =
+    isActive && isPlaying && !introOverlayVisible && isBuffering && !videoFailed;
+
   if (youtubeId && embedSrc) {
     return (
       <div
         className={`relative bg-black overflow-hidden select-none ${className}`}
         onClick={handleTogglePlay}
       >
-        {/* Cover background while iframe initializes or when slide is offscreen */}
+        {/* Base fallback backdrop */}
         <div
           className="absolute inset-0 bg-gradient-to-br from-zinc-900 via-[#1b1218] to-zinc-950"
           aria-hidden="true"
@@ -237,6 +329,7 @@ export function ReelVideoPlayer({
           />
         )}
 
+        {/* Mounted immediately when active so loading & autoplay run behind the 2000ms cover */}
         {isActive && (
           <iframe
             ref={iframeRef}
@@ -247,11 +340,11 @@ export function ReelVideoPlayer({
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
-            className="relative z-10 w-full h-full border-0 bg-black pointer-events-none"
+            className="relative z-10 w-full h-full border-0 bg-transparent pointer-events-none"
           />
         )}
 
-        {/* Intro cover overlay (fades out automatically after 2000ms or on tap) */}
+        {/* Intro cover overlay (sits on top for 2000ms then fades out smoothly; tap skips immediately) */}
         {coverUrl && !posterFailed && (
           <img
             src={coverUrl}
@@ -282,7 +375,19 @@ export function ReelVideoPlayer({
           aria-hidden="true"
         />
 
-        {/* Optional Desktop Mute / Unmute toggle (hidden on mobile where it sits in bottom horizontal bar) */}
+        {/* Subtle buffering indicator shown only if stream is still loading after cover fades */}
+        {showBufferingSpinner && (
+          <div
+            className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none"
+            aria-hidden="true"
+          >
+            <span className="w-12 h-12 rounded-full bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center text-white">
+              <Loader2 className="w-5 h-5 animate-spin" />
+            </span>
+          </div>
+        )}
+
+        {/* Optional Desktop Mute / Unmute toggle */}
         {showMuteControl && (
           <button
             type="button"
@@ -301,7 +406,7 @@ export function ReelVideoPlayer({
         )}
 
         {/* Center Play / Pause indicator */}
-        {(showCenterFlash || !isPlaying) && !hideOverlays && (
+        {(showCenterFlash || !isPlaying) && !hideOverlays && !showBufferingSpinner && (
           <div
             className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none"
             aria-hidden="true"
@@ -348,16 +453,23 @@ export function ReelVideoPlayer({
           src={reel.videoUrl}
           poster={coverUrl}
           playsInline
+          autoPlay={isActive}
           loop
-          muted={muted}
+          muted={muted || !isActive}
           preload={isActive ? 'auto' : 'metadata'}
+          onCanPlay={() => setIsBuffering(false)}
+          onPlaying={() => setIsBuffering(false)}
+          onWaiting={() => setIsBuffering(true)}
           onTimeUpdate={handleTimeUpdate}
-          onError={() => setVideoFailed(true)}
+          onError={() => {
+            setVideoFailed(true);
+            setIsBuffering(false);
+          }}
           className="relative z-10 w-full h-full object-cover"
         />
       )}
 
-      {/* Intro cover overlay (fades out automatically after 2000ms or on tap) */}
+      {/* Intro cover overlay (sits on top for 2000ms then fades out smoothly; tap skips immediately) */}
       {coverUrl && !posterFailed && !videoFailed && (
         <img
           src={coverUrl}
@@ -385,6 +497,18 @@ export function ReelVideoPlayer({
         aria-hidden="true"
       />
 
+      {/* Subtle buffering indicator shown only if stream is still loading after cover fades */}
+      {showBufferingSpinner && (
+        <div
+          className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none"
+          aria-hidden="true"
+        >
+          <span className="w-12 h-12 rounded-full bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center text-white">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </span>
+        </div>
+      )}
+
       {/* Optional Desktop Mute / Unmute toggle */}
       {showMuteControl && (
         <button
@@ -404,7 +528,7 @@ export function ReelVideoPlayer({
       )}
 
       {/* Center Play / Pause indicator */}
-      {(showCenterFlash || !isPlaying) && !hideOverlays && (
+      {(showCenterFlash || !isPlaying) && !hideOverlays && !showBufferingSpinner && (
         <div
           className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none"
           aria-hidden="true"
