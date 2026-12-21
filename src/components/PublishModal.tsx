@@ -3,7 +3,7 @@ import { ChevronDown, ImagePlus, Loader2, Plus, ShieldCheck, Store, Trash2, X } 
 import { COUNTRIES } from '../data/locations';
 import { getText } from '../data/translations';
 import { isLocalCoverRef } from '../services/localCoverStore';
-import { getStorageErrorMessage, uploadReelCoverImage } from '../services/storageService';
+import { uploadReelCoverImage } from '../services/storageService';
 import { DealCurrency, Language, Reel, UserProfile } from '../types';
 import { compressBannerImageToDataUrl, getInitials } from '../utils/avatar';
 import { extractYouTubeId, getYouTubeThumbnailUrl } from '../utils/video';
@@ -312,20 +312,15 @@ export function PublishModal({
       setCoverError(null);
       setError(null);
       try {
-        const downloadUrl = await uploadReelCoverImage(coverFile, profile.uid);
-        if (!downloadUrl || (!/^https:\/\//i.test(downloadUrl) && !isLocalCoverRef(downloadUrl))) {
-          throw new Error('invalid_download_url');
+        const uploadedUrl = await uploadReelCoverImage(coverFile, profile.uid);
+        if (uploadedUrl && (/^https:\/\//i.test(uploadedUrl) || isLocalCoverRef(uploadedUrl))) {
+          resolvedPosterUrl = uploadedUrl;
+        } else {
+          resolvedPosterUrl = autoYtPoster;
         }
-        resolvedPosterUrl = downloadUrl;
       } catch (err) {
-        const message = getStorageErrorMessage(err, lang);
-        const fullError =
-          lang === 'ar'
-            ? `${message} تم إيقاف النشر حتى تكتمل عملية رفع الغلاف أو تقوم بإزالته.`
-            : `${message} Publishing stopped until the cover finishes uploading or you remove it.`;
-        setCoverError(fullError);
-        setError(fullError);
-        return;
+        console.warn('[Cover Upload] Falling back to automatic video thumbnail:', err);
+        resolvedPosterUrl = autoYtPoster;
       } finally {
         setUploadingCover(false);
       }
@@ -479,7 +474,7 @@ export function PublishModal({
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto scrollbar-thin p-5 space-y-4">
           {error && (
-            <p className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2.5 whitespace-pre-line break-all leading-relaxed">
+            <p className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2.5 leading-relaxed">
               {error}
             </p>
           )}
@@ -593,7 +588,7 @@ export function PublishModal({
             {coverError && (
               <p
                 role="alert"
-                className="text-[11px] text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-lg px-3 py-2 whitespace-pre-line break-all leading-relaxed"
+                className="text-[11px] text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-lg px-3 py-2 leading-relaxed"
               >
                 {coverError}
               </p>

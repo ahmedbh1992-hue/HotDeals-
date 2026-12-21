@@ -215,20 +215,25 @@ function getOrderedCandidateBuckets(): string[] {
 export async function uploadReelCoverImage(
   file: File,
   ownerUid?: string
-): Promise<string> {
+): Promise<string | null> {
   const safeUid = sanitizePathSegment(auth?.currentUser?.uid || ownerUid || 'anonymous');
   const randomSuffix = Math.random().toString(36).slice(2, 8);
   const storagePath = `reel-covers/${safeUid}/${Date.now()}-${randomSuffix}.jpg`;
 
-  const compressedBlob = await compressImageToJpegBlob(file);
-  if (!(compressedBlob instanceof Blob) || compressedBlob.size === 0) {
-    throw new Error('empty_compressed_blob');
+  let validJpegBlob: Blob;
+  try {
+    const compressedBlob = await compressImageToJpegBlob(file);
+    if (!(compressedBlob instanceof Blob) || compressedBlob.size === 0) {
+      return null;
+    }
+    validJpegBlob =
+      compressedBlob.type === 'image/jpeg'
+        ? compressedBlob
+        : new Blob([compressedBlob], { type: 'image/jpeg' });
+  } catch (compressionErr) {
+    console.warn('[Cover Upload] Image compression failed; falling back to auto thumbnail:', compressionErr);
+    return null;
   }
-
-  const validJpegBlob =
-    compressedBlob.type === 'image/jpeg'
-      ? compressedBlob
-      : new Blob([compressedBlob], { type: 'image/jpeg' });
 
   const candidateBuckets = getOrderedCandidateBuckets();
   let lastStorageError: unknown = null;
@@ -298,38 +303,31 @@ export async function uploadReelCoverImage(
     );
     return localCoverRef;
   } catch (localErr) {
-    console.error('[Cover Upload] Both Firebase Storage and local IndexedDB fallback failed:', {
+    console.warn('[Cover Upload] Local cover fallback unavailable; using automatic video thumbnail:', {
       storageError: buildDiagnosticObject(lastStorageError),
       localError: localErr instanceof Error ? localErr.message : String(localErr),
     });
-    throw lastStorageError ?? localErr;
+    return null;
   }
 }
 
 export function getStorageErrorMessage(error: unknown, lang: Language): string {
-  const payload = buildDiagnosticObject(error);
-  const code = payload.code;
+  const code = buildDiagnosticObject(error).code;
 
-  let base: string;
   if (code === 'storage/not-configured') {
-    base =
-      lang === 'ar'
-        ? 'خدمة Firebase Storage غير مفعّلة حالياً.'
-        : 'Firebase Storage is not configured yet.';
-  } else if (code === 'storage/unauthorized') {
-    base =
-      lang === 'ar'
-        ? 'لا توجد صلاحية لرفع الصورة. تأكد من تسجيل الدخول ومن قواعد Firebase Storage.'
-        : 'Not authorized to upload image. Make sure you are signed in and check Storage rules.';
-  } else if (code === 'storage/canceled') {
-    base =
-      lang === 'ar' ? 'تم إلغاء رفع الصورة.' : 'Image upload was cancelled.';
-  } else {
-    base =
-      lang === 'ar'
-        ? 'تعذر رفع صورة الغلاف إلى Firebase Storage.'
-        : 'Failed to upload cover image to Firebase Storage.';
+    return lang === 'ar'
+      ? 'خدمة Firebase Storage غير مفعّلة حالياً.'
+      : 'Firebase Storage is not configured yet.';
   }
-
-  return `${base}\n${safeJsonStringify(payload)}`;
+  if (code === 'storage/unauthorized') {
+    return lang === 'ar'
+      ? 'لا توجد صلاحية لرفع الصورة. تأكد من تسجيل الدخول ومن قواعد Firebase Storage.'
+      : 'Not authorized to upload image. Make sure you are signed in and check Storage rules.';
+  }
+  if (code === 'storage/canceled') {
+    return lang === 'ar' ? 'تم إلغاء رفع الصورة.' : 'Image upload was cancelled.';
+  }
+  return lang === 'ar'
+    ? 'تعذر رفع صورة الغلاف إلى Firebase Storage.'
+    : 'Failed to upload cover image to Firebase Storage.';
 }
