@@ -16,42 +16,81 @@ function sanitizePathSegment(value: string): string {
 }
 
 interface StorageLikeError {
+  name?: string;
   code?: string;
   status_?: number;
   status?: number;
   serverResponse?: string | null;
-  customData?: {
+  customData?: Record<string, unknown> & {
     serverResponse?: string | null;
     _baseMessage?: string;
   };
   message?: string;
+  _diagnosticBucket?: string;
+  _diagnosticFullPath?: string;
+  _diagnosticStoragePath?: string;
+  _diagnosticBlobSize?: number | null;
+  _diagnosticBlobType?: string | null;
+  _diagnosticSameApp?: boolean;
+}
+
+function buildDiagnosticObject(error: unknown, fallbackBucket = '', fallbackPath = '') {
+  const err = (error ?? {}) as StorageLikeError;
+  const bucket =
+    err._diagnosticBucket ||
+    fallbackBucket ||
+    auth?.app?.options?.storageBucket ||
+    resolvedStorageBucket ||
+    '';
+  const storagePath = err._diagnosticStoragePath || fallbackPath || '';
+  const fullPath =
+    err._diagnosticFullPath ||
+    (bucket && storagePath ? `gs://${bucket}/${storagePath}` : storagePath);
+  const serverResponse =
+    err.serverResponse ?? err.customData?.serverResponse ?? null;
+
+  return {
+    name: err.name ?? 'Error',
+    code: err.code ?? 'unknown',
+    message: err.message ?? String(error),
+    status_: err.status_ ?? err.status ?? null,
+    customData: err.customData ?? null,
+    serverResponse,
+    bucket: bucket || null,
+    fullPath: fullPath || null,
+    authenticatedUid: auth?.currentUser?.uid ?? null,
+    sameAppInstance: err._diagnosticSameApp ?? null,
+    blobSize: err._diagnosticBlobSize ?? null,
+    blobType: err._diagnosticBlobType ?? null,
+  };
+}
+
+function safeJsonStringify(value: unknown): string {
+  const seen = new WeakSet<object>();
+  try {
+    return JSON.stringify(
+      value,
+      (_key, val) => {
+        if (typeof val === 'object' && val !== null) {
+          if (seen.has(val)) return '[Circular]';
+          seen.add(val);
+        }
+        return val;
+      },
+      2
+    );
+  } catch (e) {
+    return String(e);
+  }
 }
 
 function logStorageUploadError(
   error: unknown,
   storageBucket: string,
-  storagePath: string,
-  sameAppInstance: boolean,
-  blob?: Blob | null
+  storagePath: string
 ): void {
-  const err = (error ?? {}) as StorageLikeError;
-  const fullPath = storageBucket ? `gs://${storageBucket}/${storagePath}` : storagePath;
-  const serverResponse =
-    err.serverResponse ?? err.customData?.serverResponse ?? null;
-
-  console.error('[Firebase Storage Upload Error]', {
-    code: err.code ?? 'unknown',
-    message: err.message ?? String(error),
-    serverResponse,
-    status: err.status ?? err.status_ ?? null,
-    storageBucket: storageBucket || null,
-    fullUploadPath: fullPath,
-    storagePath,
-    authenticatedUid: auth?.currentUser?.uid ?? null,
-    sameAppInstance,
-    blobSize: blob?.size ?? null,
-    blobType: blob?.type ?? null,
-  });
+  const payload = buildDiagnosticObject(error, storageBucket, storagePath);
+  console.error('[Firebase Storage Upload Error]\n' + safeJsonStringify(payload));
 }
 
 /**
@@ -158,14 +197,15 @@ export async function uploadReelCoverImage(
   const storagePath = `reel-covers/${safeUid}/${Date.now()}-${randomSuffix}.jpg`;
   const fullPath = activeBucket ? `gs://${activeBucket}/${storagePath}` : storagePath;
 
-  const attachDiagnostics = (rawError: unknown): unknown => {
+  const attachDiagnostics = (rawError: unknown, blob?: Blob | null): unknown => {
     if (rawError && typeof rawError === 'object') {
-      const target = rawError as StorageLikeError & {
-        _diagnosticBucket?: string;
-        _diagnosticFullPath?: string;
-      };
+      const target = rawError as StorageLikeError;
       target._diagnosticBucket = activeBucket || '';
+      target._diagnosticStoragePath = storagePath;
       target._diagnosticFullPath = fullPath;
+      target._diagnosticSameApp = sameAppInstance;
+      target._diagnosticBlobSize = blob?.size ?? null;
+      target._diagnosticBlobType = blob?.type ?? null;
     }
     return rawError;
   };
@@ -173,8 +213,8 @@ export async function uploadReelCoverImage(
   if (!isFirebaseConfigured || !activeStorage || !activeBucket) {
     const err = new Error('Firebase Storage is not configured');
     (err as Error & { code?: string }).code = 'storage/not-configured';
-    attachDiagnostics(err);
-    logStorageUploadError(err, activeBucket, storagePath, sameAppInstance, null);
+    attachDiagnostics(err, null);
+    logStorageUploadError(err, activeBucket, storagePath);
     throw err;
   }
 
@@ -203,27 +243,15 @@ export async function uploadReelCoverImage(
 
     return await getDownloadURL(storageRef);
   } catch (err) {
-    attachDiagnostics(err);
-    logStorageUploadError(err, activeBucket, storagePath, sameAppInstance, compressedBlob);
+    attachDiagnostics(err, compressedBlob);
+    logStorageUploadError(err, activeBucket, storagePath);
     throw err;
   }
 }
 
 export function getStorageErrorMessage(error: unknown, lang: Language): string {
-  const err = (error ?? {}) as StorageLikeError & {
-    _diagnosticBucket?: string;
-    _diagnosticFullPath?: string;
-  };
-  const code = err.code ?? 'unknown';
-  const status = err.status_ ?? err.status ?? 'none';
-  const rawServerResponse = err.serverResponse ?? err.customData?.serverResponse ?? '';
-  const serverResponse = rawServerResponse ? String(rawServerResponse).slice(0, 300) : 'none';
-  const bucket =
-    err._diagnosticBucket ||
-    auth?.app?.options?.storageBucket ||
-    resolvedStorageBucket ||
-    'none';
-  const fullPath = err._diagnosticFullPath || 'none';
+  const payload = buildDiagnosticObject(error);
+  const code = payload.code;
 
   let base: string;
   if (code === 'storage/not-configured') {
@@ -246,5 +274,5 @@ export function getStorageErrorMessage(error: unknown, lang: Language): string {
         : 'Failed to upload cover image to Firebase Storage.';
   }
 
-  return `${base}\ncode: ${code}\nstatus_: ${status}\nserverResponse: ${serverResponse}\nbucket: ${bucket}\nfullPath: ${fullPath}`;
+  return `${base}\n${safeJsonStringify(payload)}`;
 }
