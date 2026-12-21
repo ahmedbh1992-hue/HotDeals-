@@ -156,10 +156,24 @@ export async function uploadReelCoverImage(
   const safeUid = sanitizePathSegment(auth?.currentUser?.uid || ownerUid || 'anonymous');
   const randomSuffix = Math.random().toString(36).slice(2, 8);
   const storagePath = `reel-covers/${safeUid}/${Date.now()}-${randomSuffix}.jpg`;
+  const fullPath = activeBucket ? `gs://${activeBucket}/${storagePath}` : storagePath;
+
+  const attachDiagnostics = (rawError: unknown): unknown => {
+    if (rawError && typeof rawError === 'object') {
+      const target = rawError as StorageLikeError & {
+        _diagnosticBucket?: string;
+        _diagnosticFullPath?: string;
+      };
+      target._diagnosticBucket = activeBucket || '';
+      target._diagnosticFullPath = fullPath;
+    }
+    return rawError;
+  };
 
   if (!isFirebaseConfigured || !activeStorage || !activeBucket) {
     const err = new Error('Firebase Storage is not configured');
     (err as Error & { code?: string }).code = 'storage/not-configured';
+    attachDiagnostics(err);
     logStorageUploadError(err, activeBucket, storagePath, sameAppInstance, null);
     throw err;
   }
@@ -189,38 +203,48 @@ export async function uploadReelCoverImage(
 
     return await getDownloadURL(storageRef);
   } catch (err) {
+    attachDiagnostics(err);
     logStorageUploadError(err, activeBucket, storagePath, sameAppInstance, compressedBlob);
     throw err;
   }
 }
 
 export function getStorageErrorMessage(error: unknown, lang: Language): string {
-  const code = (error as StorageLikeError | null)?.code ?? '';
-  const suffix = code ? ` (${code})` : '';
+  const err = (error ?? {}) as StorageLikeError & {
+    _diagnosticBucket?: string;
+    _diagnosticFullPath?: string;
+  };
+  const code = err.code ?? 'unknown';
+  const status = err.status_ ?? err.status ?? 'none';
+  const rawServerResponse = err.serverResponse ?? err.customData?.serverResponse ?? '';
+  const serverResponse = rawServerResponse ? String(rawServerResponse).slice(0, 300) : 'none';
+  const bucket =
+    err._diagnosticBucket ||
+    auth?.app?.options?.storageBucket ||
+    resolvedStorageBucket ||
+    'none';
+  const fullPath = err._diagnosticFullPath || 'none';
 
+  let base: string;
   if (code === 'storage/not-configured') {
-    return `${
+    base =
       lang === 'ar'
         ? 'خدمة Firebase Storage غير مفعّلة حالياً.'
-        : 'Firebase Storage is not configured yet.'
-    }${suffix}`;
-  }
-  if (code === 'storage/unauthorized') {
-    return `${
+        : 'Firebase Storage is not configured yet.';
+  } else if (code === 'storage/unauthorized') {
+    base =
       lang === 'ar'
         ? 'لا توجد صلاحية لرفع الصورة. تأكد من تسجيل الدخول ومن قواعد Firebase Storage.'
-        : 'Not authorized to upload image. Make sure you are signed in and check Storage rules.'
-    }${suffix}`;
-  }
-  if (code === 'storage/canceled') {
-    return `${
-      lang === 'ar' ? 'تم إلغاء رفع الصورة.' : 'Image upload was cancelled.'
-    }${suffix}`;
+        : 'Not authorized to upload image. Make sure you are signed in and check Storage rules.';
+  } else if (code === 'storage/canceled') {
+    base =
+      lang === 'ar' ? 'تم إلغاء رفع الصورة.' : 'Image upload was cancelled.';
+  } else {
+    base =
+      lang === 'ar'
+        ? 'تعذر رفع صورة الغلاف إلى Firebase Storage.'
+        : 'Failed to upload cover image to Firebase Storage.';
   }
 
-  return `${
-    lang === 'ar'
-      ? 'تعذر رفع صورة الغلاف إلى Firebase Storage.'
-      : 'Failed to upload cover image to Firebase Storage.'
-  }${suffix}`;
+  return `${base}\ncode: ${code}\nstatus_: ${status}\nserverResponse: ${serverResponse}\nbucket: ${bucket}\nfullPath: ${fullPath}`;
 }

@@ -477,7 +477,7 @@ export function PublishModal({
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto scrollbar-thin p-5 space-y-4">
           {error && (
-            <p className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2.5">
+            <p className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2.5 whitespace-pre-line break-all leading-relaxed">
               {error}
             </p>
           )}
@@ -590,7 +590,7 @@ export function PublishModal({
             {coverError && (
               <p
                 role="alert"
-                className="text-[11px] text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-lg px-3 py-1.5 break-words"
+                className="text-[11px] text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-lg px-3 py-2 whitespace-pre-line break-all leading-relaxed"
               >
                 {coverError}
               </p>
