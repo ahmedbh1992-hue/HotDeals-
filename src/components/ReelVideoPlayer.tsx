@@ -10,7 +10,7 @@ import {
   postYouTubeCommand,
 } from '../utils/video';
 
-const COVER_INTRO_MS = 4000;
+const COVER_INTRO_MS = 2000;
 
 interface ReelVideoPlayerProps {
   reel: Reel;
@@ -68,7 +68,7 @@ export function ReelVideoPlayer({
     setPosterFailed(false);
   }, [coverUrl]);
 
-  // Display cover overlay for 4000ms whenever a reel becomes active, then fade out and start playback
+  // Display cover overlay for 2000ms whenever a reel becomes active, then fade out and start playback
   useEffect(() => {
     if (introTimerRef.current) {
       window.clearTimeout(introTimerRef.current);
@@ -252,7 +252,7 @@ export function ReelVideoPlayer({
           />
         )}
 
-        {/* Intro cover overlay (fades out automatically after 4000ms or on tap) */}
+        {/* Intro cover overlay (fades out automatically after 2000ms or on tap) */}
         {coverUrl && !posterFailed && (
           <img
             src={coverUrl}
@@ -358,7 +358,7 @@ export function ReelVideoPlayer({
         />
       )}
 
-      {/* Intro cover overlay (fades out automatically after 4000ms or on tap) */}
+      {/* Intro cover overlay (fades out automatically after 2000ms or on tap) */}
       {coverUrl && !posterFailed && !videoFailed && (
         <img
           src={coverUrl}
