@@ -224,13 +224,39 @@ export async function updateUserDisplayName(
   return updatedAny;
 }
 
+export function isMobileBrowser(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const mobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+  const iPadOs =
+    navigator.platform === 'MacIntel' &&
+    typeof navigator.maxTouchPoints === 'number' &&
+    navigator.maxTouchPoints > 1;
+  const standalonePwa =
+    window.matchMedia?.('(display-mode: standalone)').matches === true ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const smallTouchViewport =
+    window.innerWidth <= 768 &&
+    ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  return mobileUa || iPadOs || standalonePwa || smallTouchViewport;
+}
+
 function shouldFallbackToRedirect(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code ?? '';
-  return (
+  if (
     code === 'auth/popup-blocked' ||
     code === 'auth/operation-not-supported-in-this-environment' ||
     code === 'auth/web-storage-unsupported'
-  );
+  ) {
+    return true;
+  }
+  if (
+    (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') &&
+    isMobileBrowser()
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function getAuthErrorMessage(error: unknown, lang: Language): string {
@@ -256,18 +282,14 @@ export function getAuthErrorMessage(error: unknown, lang: Language): string {
     }${suffix}`;
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return `${
-      lang === 'ar'
-        ? 'تم إلغاء تسجيل الدخول عبر Google.'
-        : 'Google sign-in was cancelled.'
-    }${suffix}`;
+    return lang === 'ar'
+      ? 'تم إغلاق نافذة تسجيل الدخول قبل الإكمال. يمكنك المحاولة مجدداً أو استخدام الدخول السريع.'
+      : 'Sign-in was closed before finishing. Try again or use Quick Sign-In.';
   }
   if (code === 'auth/popup-blocked') {
-    return `${
-      lang === 'ar'
-        ? 'تم حظر النافذة المنبثقة. جارٍ التحويل لتسجيل الدخول المباشر عبر Google...'
-        : 'Popup blocked. Redirecting to Google sign-in...'
-    }${suffix}`;
+    return lang === 'ar'
+      ? 'تم حظر النافذة المنبثقة. جارٍ التحويل لتسجيل الدخول المباشر عبر Google...'
+      : 'Popup blocked. Redirecting to Google sign-in...';
   }
   if (code === 'auth/network-request-failed') {
     return `${
@@ -311,6 +333,12 @@ export async function signInWithGoogle(
 
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
+
+  // On mobile browsers / standalone PWAs, go straight to redirect flow to avoid popup closure issues
+  if (isMobileBrowser()) {
+    await signInWithRedirect(auth, provider);
+    return { status: 'redirecting' };
+  }
 
   try {
     const credential = await signInWithPopup(auth, provider);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { getText } from '../data/translations';
 import { getAuthErrorMessage, signInWithGoogle } from '../services/authService';
@@ -25,6 +25,15 @@ export function GoogleSignInButton({
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handlePageShow = () => {
+      setLoading(false);
+      setStatusMessage(null);
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   const handleClick = async () => {
     if (loading) return;
@@ -81,7 +90,7 @@ export function GoogleSignInButton({
       {errorMessage && (
         <p
           role="alert"
-          className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2 text-start whitespace-pre-line break-all leading-relaxed"
+          className="text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2 text-start whitespace-pre-line break-words leading-relaxed"
         >
           {errorMessage}
         </p>
