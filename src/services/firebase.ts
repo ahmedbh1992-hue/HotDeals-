@@ -70,6 +70,8 @@ let auth: Auth | null = null;
 let db: Firestore | null = null;
 let storage: FirebaseStorage | null = null;
 
+const resolvedStorageBucket = (resolvedConfig.storageBucket ?? '').trim();
+
 if (isFirebaseConfigured) {
   try {
     app = getApps().length > 0 ? getApps()[0] : initializeApp(resolvedConfig);
@@ -77,7 +79,14 @@ if (isFirebaseConfigured) {
     db = resolvedConfig.firestoreDatabaseId
       ? getFirestore(app, resolvedConfig.firestoreDatabaseId)
       : getFirestore(app);
-    storage = resolvedConfig.storageBucket ? getStorage(app) : null;
+    if (resolvedStorageBucket) {
+      const bucketUrl = resolvedStorageBucket.startsWith('gs://')
+        ? resolvedStorageBucket
+        : `gs://${resolvedStorageBucket}`;
+      storage = getStorage(app, bucketUrl);
+    } else {
+      storage = null;
+    }
   } catch (err) {
     console.error('Firebase initialization failed:', err);
     app = null;
@@ -87,7 +96,7 @@ if (isFirebaseConfigured) {
   }
 }
 
-export { app, auth, db, storage };
+export { app, auth, db, storage, resolvedStorageBucket };
 
 export function handleFirestoreError(
   error: unknown,

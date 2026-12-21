@@ -951,6 +951,9 @@ export default function App() {
         }}
         onPublish={handlePublishReel}
         onUpdate={handleUpdateReel}
+        onCoverUploadFailed={(msg) => {
+          window.setTimeout(() => showToast(msg), 50);
+        }}
       />
 
       <ShareModal

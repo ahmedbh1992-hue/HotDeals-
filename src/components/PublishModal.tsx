@@ -15,6 +15,7 @@ interface PublishModalProps {
   onClose: () => void;
   onPublish: (reel: Reel) => void;
   onUpdate?: (reel: Reel) => void;
+  onCoverUploadFailed?: (message: string) => void;
 }
 
 export function PublishModal({
@@ -25,6 +26,7 @@ export function PublishModal({
   onClose,
   onPublish,
   onUpdate,
+  onCoverUploadFailed,
 }: PublishModalProps) {
   const t = getText(lang);
   const coverFileRef = useRef<HTMLInputElement>(null);
@@ -312,12 +314,17 @@ export function PublishModal({
       try {
         resolvedPosterUrl = await uploadReelCoverImage(coverFile, profile.uid);
       } catch (err) {
-        const message = getStorageErrorMessage(err, lang);
-        setCoverError(message);
+        const reason = getStorageErrorMessage(err, lang);
+        const fallbackNote =
+          lang === 'ar'
+            ? `${reason} تم النشر باستخدام الصورة التلقائية للفيديو.`
+            : `${reason} Published using the automatic video thumbnail.`;
+        setCoverError(fallbackNote);
+        onCoverUploadFailed?.(fallbackNote);
+        resolvedPosterUrl = autoYtPoster || editingReel?.posterUrl;
+      } finally {
         setUploadingCover(false);
-        return;
       }
-      setUploadingCover(false);
     }
 
     const existingPoll = editingReel?.poll;
