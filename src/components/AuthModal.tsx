@@ -3,6 +3,7 @@ import { Flame, UserCheck, X, Zap } from 'lucide-react';
 import { getText } from '../data/translations';
 import { Language, UserProfile } from '../types';
 import { AVATAR_PRESETS, buildHandleFromName } from '../utils/avatar';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface AuthModalProps {
   open: boolean;
@@ -58,6 +59,7 @@ export function AuthModal({
       avatarPresetId: presetId,
       isAuthenticated: true,
       isGuest: false,
+      provider: 'local',
     });
     onClose();
   };
@@ -75,6 +77,7 @@ export function AuthModal({
       avatarPresetId: 'emerald',
       isAuthenticated: true,
       isGuest: true,
+      provider: 'guest',
     });
     onClose();
   };
@@ -88,7 +91,7 @@ export function AuthModal({
         role="dialog"
         aria-modal="true"
         aria-label={t.auth.title}
-        className="w-full md:max-w-md bg-[#111115] border border-white/12 rounded-t-3xl md:rounded-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 animate-slide-up shadow-2xl"
+        className="w-full md:max-w-md max-h-[90dvh] overflow-y-auto bg-[#111115] border border-white/12 rounded-t-3xl md:rounded-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-slide-up shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="md:hidden w-10 h-1 bg-zinc-700 rounded-full mx-auto -mt-1" />
@@ -112,6 +115,22 @@ export function AuthModal({
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        <div className="space-y-3">
+          <GoogleSignInButton
+            lang={lang}
+            onSuccess={(profile) => {
+              onAuthComplete(profile);
+              onClose();
+            }}
+          />
+
+          <div className="flex items-center gap-3 text-xs text-zinc-500">
+            <span className="flex-1 h-px bg-white/8" />
+            <span>{t.auth.divider}</span>
+            <span className="flex-1 h-px bg-white/8" />
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

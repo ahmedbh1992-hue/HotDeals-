@@ -16,6 +16,11 @@ import { Toast } from './components/Toast';
 import { formatLocationBreadcrumb, matchesLocationFilter } from './data/locations';
 import { getText } from './data/translations';
 import {
+  completeGoogleRedirectIfNeeded,
+  signOutFromFirebase,
+  subscribeToFirebaseAuth,
+} from './services/authService';
+import {
   EscrowMessage,
   EscrowStatus,
   LocationFilter,
@@ -58,6 +63,8 @@ export default function App() {
 
   const lang = state.language;
   const t = getText(lang);
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   // Persist every state update to localStorage cleanly
   useEffect(() => {
@@ -533,7 +540,64 @@ export default function App() {
     [propagateProfileUpdate, showToast, t.auth.welcomeToast, lang]
   );
 
+  // Restore persistent Google Auth sessions and handle mobile/PWA redirect completions
+  useEffect(() => {
+    let active = true;
+
+    void completeGoogleRedirectIfNeeded(langRef.current).then((redirectedProfile) => {
+      if (!active || !redirectedProfile) return;
+      setState((prev) => {
+        if (redirectedProfile.uid === prev.profile.uid) {
+          return propagateProfileUpdate(prev, redirectedProfile);
+        }
+        return { ...prev, profile: redirectedProfile };
+      });
+      const dict = getText(langRef.current);
+      showToast(
+        `${dict.auth.welcomeToast}${langRef.current === 'ar' ? '، ' : ', '}${redirectedProfile.name}`
+      );
+    });
+
+    const unsubscribe = subscribeToFirebaseAuth(langRef.current, (fbProfile) => {
+      if (!active) return;
+      if (!fbProfile) {
+        // Keep local/guest sessions intact; only clear Google session if Firebase reports none
+        setState((prev) => {
+          if (prev.profile.provider !== 'google' || !prev.profile.isAuthenticated) {
+            return prev;
+          }
+          return {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              isAuthenticated: false,
+            },
+          };
+        });
+        return;
+      }
+
+      setState((prev) => {
+        if (fbProfile.uid === prev.profile.uid && prev.profile.isAuthenticated) {
+          return propagateProfileUpdate(prev, {
+            ...prev.profile,
+            ...fbProfile,
+            avatarUrl: fbProfile.avatarUrl ?? prev.profile.avatarUrl,
+            city: prev.profile.city || fbProfile.city,
+          });
+        }
+        return { ...prev, profile: fbProfile };
+      });
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [propagateProfileUpdate, showToast]);
+
   const handleSignOut = useCallback(() => {
+    void signOutFromFirebase();
     setState((prev) => ({
       ...prev,
       profile: {
@@ -825,6 +889,7 @@ export default function App() {
             votesCount={Object.keys(state.votedPolls).length}
             lang={lang}
             onUpdateProfile={handleUpdateProfile}
+            onGoogleAuthSuccess={handleAuthComplete}
             onOpenAuth={() => setAuthOpen(true)}
             onSignOut={handleSignOut}
             onOpenSaved={() => setActiveTab('saved')}

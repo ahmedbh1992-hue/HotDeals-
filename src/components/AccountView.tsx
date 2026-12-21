@@ -12,6 +12,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  ShieldCheck,
   Trash2,
   X,
   Zap,
@@ -21,6 +22,7 @@ import { getText } from '../data/translations';
 import { Language, Reel, SeoArticle, UserProfile } from '../types';
 import { AVATAR_PRESETS, compressAvatarToDataUrl } from '../utils/avatar';
 import { getReelCoverUrl, isYouTubeUrl } from '../utils/video';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import { InstallAppButton } from './InstallAppButton';
 import { UserAvatar } from './UserAvatar';
 
@@ -32,6 +34,7 @@ interface AccountViewProps {
   votesCount: number;
   lang: Language;
   onUpdateProfile: (profile: UserProfile) => void;
+  onGoogleAuthSuccess?: (profile: UserProfile) => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
   onOpenSaved: () => void;
@@ -52,6 +55,7 @@ export function AccountView({
   votesCount,
   lang,
   onUpdateProfile,
+  onGoogleAuthSuccess,
   onOpenAuth,
   onSignOut,
   onOpenSaved,
@@ -158,14 +162,33 @@ export function AccountView({
               {t.account.signedOutDesc}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenAuth}
-            className="h-11 px-6 rounded-xl gradient-cta text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:brightness-110 transition shadow-lg shadow-rose-500/20 max-w-full"
-          >
-            <LogIn className="w-4 h-4 shrink-0" />
-            <span>{t.account.signInBtn}</span>
-          </button>
+          <div className="w-full max-w-sm mx-auto space-y-3 pt-1">
+            <GoogleSignInButton
+              lang={lang}
+              onSuccess={(nextProfile) => {
+                if (onGoogleAuthSuccess) {
+                  onGoogleAuthSuccess(nextProfile);
+                } else {
+                  onUpdateProfile(nextProfile);
+                }
+              }}
+            />
+
+            <div className="flex items-center gap-3 text-xs text-zinc-500">
+              <span className="flex-1 h-px bg-white/8" />
+              <span>{t.auth.divider}</span>
+              <span className="flex-1 h-px bg-white/8" />
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="w-full h-11 px-6 rounded-xl gradient-cta text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:brightness-110 transition shadow-lg shadow-rose-500/20 max-w-full"
+            >
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span>{t.account.signInBtn}</span>
+            </button>
+          </div>
         </section>
       ) : (
         <section className="w-full max-w-full min-w-0 box-border overflow-hidden rounded-2xl bg-[#111114] border border-white/8 p-4 sm:p-6 space-y-5 sm:space-y-6">
@@ -197,13 +220,25 @@ export function AccountView({
                   </h1>
                   <span
                     className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
-                      profile.isGuest
-                        ? 'bg-amber-500/12 border-amber-400/35 text-amber-200'
-                        : 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                      profile.provider === 'google'
+                        ? 'bg-sky-500/12 border-sky-400/35 text-sky-200'
+                        : profile.isGuest
+                          ? 'bg-amber-500/12 border-amber-400/35 text-amber-200'
+                          : 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
                     }`}
                   >
-                    {profile.isGuest ? t.account.guestBadge : t.account.signedInBadge}
+                    {profile.provider === 'google'
+                      ? t.auth.googleBadge
+                      : profile.isGuest
+                        ? t.account.guestBadge
+                        : t.account.signedInBadge}
                   </span>
+                  {profile.role === 'admin' && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border bg-amber-500/15 border-amber-400/40 text-amber-200 shrink-0">
+                      <ShieldCheck className="w-3 h-3 shrink-0" />
+                      <span>{t.auth.adminBadge}</span>
+                    </span>
+                  )}
                 </div>
                 <p
                   className={`text-xs sm:text-sm text-zinc-400 truncate max-w-full ${
@@ -257,6 +292,22 @@ export function AccountView({
               </button>
             </div>
           </div>
+
+          {profile.provider !== 'google' && (
+            <div className="w-full max-w-full min-w-0 pt-4 border-t border-white/8">
+              <GoogleSignInButton
+                lang={lang}
+                compact
+                onSuccess={(nextProfile) => {
+                  if (onGoogleAuthSuccess) {
+                    onGoogleAuthSuccess(nextProfile);
+                  } else {
+                    onUpdateProfile(nextProfile);
+                  }
+                }}
+              />
+            </div>
+          )}
 
           {avatarError && (
             <p className="w-full text-xs text-rose-300 bg-rose-500/12 border border-rose-500/30 rounded-xl px-3.5 py-2 break-words">

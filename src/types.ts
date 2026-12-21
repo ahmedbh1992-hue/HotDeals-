@@ -167,6 +167,8 @@ export interface UserProfile {
   avatarPresetId?: string; // Selected sleek preset gradient id
   isAuthenticated: boolean;
   isGuest?: boolean;
+  role?: 'user' | 'admin';
+  provider?: 'google' | 'local' | 'guest';
 }
 
 export interface PersistedState {

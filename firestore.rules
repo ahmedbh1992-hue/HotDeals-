@@ -1,0 +1,80 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidPhotoUrl(url) {
+      return url == '' || (url is string && url.size() <= 1000 && url.matches('^https://.*'));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['displayName', 'email', 'role', 'lastLoginAt'])
+        && data.keys().hasOnly(['displayName', 'email', 'photoURL', 'role', 'lastLoginAt'])
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.role is string
+        && data.role in ['user', 'admin']
+        && data.lastLoginAt is timestamp
+        && (!('photoURL' in data) || isValidPhotoUrl(data.photoURL));
+    }
+
+    match /users/{uid} {
+      // PII isolation: only the authenticated owner can read their own user document
+      allow get: if isValidId(uid) && isOwner(uid);
+      // Forbid listing all user profiles to prevent PII scraping
+      allow list: if false;
+
+      // On first login, client may only create its own document with role == 'user' and server timestamp
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isVerifiedUser()
+        && isValidUser(incoming())
+        && incoming().role == 'user'
+        && incoming().email == request.auth.token.email
+        && incoming().lastLoginAt == request.time;
+
+      // On subsequent logins, preserve existing role (never escalate or overwrite admin role)
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isVerifiedUser()
+        && isValidUser(incoming())
+        && incoming().role == existing().role
+        && incoming().email == request.auth.token.email
+        && incoming().lastLoginAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'lastLoginAt']);
+
+      allow delete: if false;
+    }
+  }
+}

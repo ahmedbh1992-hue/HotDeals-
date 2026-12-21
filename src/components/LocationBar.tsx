@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { RotateCcw, Languages } from 'lucide-react';
+import { Languages } from 'lucide-react';
 import { COUNTRIES } from '../data/locations';
 import { getText } from '../data/translations';
 import { Language, LocationFilter } from '../types';
@@ -61,8 +61,6 @@ export function LocationBar({
       label: lang === 'ar' ? n.nameAr : n.nameEn,
     }));
   }, [selectedCity, lang]);
-
-  const hasFilter = Boolean(filter.countryId || filter.cityId || filter.neighborhoodId);
 
   return (
     <div
@@ -128,21 +126,6 @@ export function LocationBar({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {hasFilter && (
-            <button
-              type="button"
-              onClick={() =>
-                onChange({ countryId: null, cityId: null, neighborhoodId: null })
-              }
-              title={t.location.reset}
-              aria-label={t.location.reset}
-              className="h-9 md:h-10 px-2.5 md:px-3 rounded-xl bg-white/8 hover:bg-white/14 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden lg:inline">{t.location.reset}</span>
-            </button>
-          )}
-
           <span className="hidden md:inline-block text-xs text-zinc-400 tabular-nums whitespace-nowrap shrink-0">
             {totalCount} {t.location.results}
           </span>
