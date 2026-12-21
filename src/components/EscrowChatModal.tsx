@@ -167,7 +167,7 @@ export function EscrowChatModal({
 
     const isCurrentUserSender =
       activeRole === 'buyer' ||
-      (activeRole === 'seller' && Boolean(reel.isUserCreated));
+      (activeRole === 'seller' && Boolean(reel.ownerUid && reel.ownerUid === profile.uid));
 
     const msg: EscrowMessage = {
       id: `esc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

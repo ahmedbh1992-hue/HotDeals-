@@ -10,6 +10,8 @@ import {
   postYouTubeCommand,
 } from '../utils/video';
 
+const COVER_INTRO_MS = 2000;
+
 interface ReelVideoPlayerProps {
   reel: Reel;
   lang: Language;
@@ -41,9 +43,12 @@ export function ReelVideoPlayer({
   const [progress, setProgress] = useState(0);
   const [showCenterFlash, setShowCenterFlash] = useState(false);
   const flashTimerRef = useRef<number | null>(null);
+  const introTimerRef = useRef<number | null>(null);
 
   const youtubeId = extractYouTubeId(reel.videoUrl);
-  const coverUrl = useResolvedCoverUrl(getReelCoverUrl(reel));
+  const rawCoverUrl = getReelCoverUrl(reel);
+  const coverUrl = useResolvedCoverUrl(rawCoverUrl);
+  const [showIntroCover, setShowIntroCover] = useState(Boolean(rawCoverUrl));
 
   // Capture initial mute flag per reel/video ID so toggling Sound never reloads the iframe
   const embedSrc = useMemo(() => {
@@ -63,13 +68,52 @@ export function ReelVideoPlayer({
     setPosterFailed(false);
   }, [coverUrl]);
 
+  // Display cover overlay for 2000ms whenever a reel becomes active, then fade out and start playback
+  useEffect(() => {
+    if (introTimerRef.current) {
+      window.clearTimeout(introTimerRef.current);
+      introTimerRef.current = null;
+    }
+
+    if (!isActive || !rawCoverUrl) {
+      setShowIntroCover(Boolean(!isActive && rawCoverUrl));
+      return;
+    }
+
+    setShowIntroCover(true);
+    introTimerRef.current = window.setTimeout(() => {
+      setShowIntroCover(false);
+      introTimerRef.current = null;
+    }, COVER_INTRO_MS);
+
+    return () => {
+      if (introTimerRef.current) {
+        window.clearTimeout(introTimerRef.current);
+        introTimerRef.current = null;
+      }
+    };
+  }, [isActive, reel.id, reel.videoUrl, rawCoverUrl]);
+
+  // Do not hold playback waiting for a broken cover image
+  useEffect(() => {
+    if (!posterFailed) return;
+    if (introTimerRef.current) {
+      window.clearTimeout(introTimerRef.current);
+      introTimerRef.current = null;
+    }
+    setShowIntroCover(false);
+  }, [posterFailed]);
+
+  const introOverlayVisible = Boolean(coverUrl && !posterFailed && showIntroCover);
+  const canStartPlayback = isActive && (!rawCoverUrl || posterFailed || !showIntroCover);
+
   // Sync direct MP4 <video> play/pause and mute state (force mute+pause when inactive)
   useEffect(() => {
     if (youtubeId) return;
     const video = videoRef.current;
     if (!video || videoFailed) return;
 
-    if (!isActive) {
+    if (!canStartPlayback) {
       video.muted = true;
       video.pause();
       return;
@@ -86,7 +130,7 @@ export function ReelVideoPlayer({
     } else {
       video.pause();
     }
-  }, [youtubeId, isActive, isPlaying, muted, videoFailed]);
+  }, [youtubeId, canStartPlayback, isPlaying, muted, videoFailed]);
 
   // Sync YouTube IFrame API play/pause and mute state via postMessage
   useEffect(() => {
@@ -94,7 +138,7 @@ export function ReelVideoPlayer({
     const iframe = iframeRef.current;
     if (!iframe) return;
 
-    if (!isActive) {
+    if (!canStartPlayback) {
       postYouTubeCommand(iframe, 'mute');
       postYouTubeCommand(iframe, 'pauseVideo');
       return;
@@ -102,7 +146,7 @@ export function ReelVideoPlayer({
 
     postYouTubeCommand(iframe, muted ? 'mute' : 'unMute');
     postYouTubeCommand(iframe, isPlaying ? 'playVideo' : 'pauseVideo');
-  }, [youtubeId, isActive, isPlaying, muted]);
+  }, [youtubeId, canStartPlayback, isPlaying, muted]);
 
   // Guarantee YouTube iframe is muted and paused on unmount or reel swap
   useEffect(() => {
@@ -116,17 +160,18 @@ export function ReelVideoPlayer({
 
   // Ambient progress simulation when using poster fallback on MP4 errors
   useEffect(() => {
-    if (youtubeId || !videoFailed || !isActive || !isPlaying) return;
+    if (youtubeId || !videoFailed || !canStartPlayback || !isPlaying) return;
     const interval = window.setInterval(() => {
       setProgress((prev) => (prev >= 100 ? 0 : prev + 1.25));
     }, 200);
     return () => window.clearInterval(interval);
-  }, [youtubeId, videoFailed, isActive, isPlaying]);
+  }, [youtubeId, videoFailed, canStartPlayback, isPlaying]);
 
   useEffect(() => {
     return () => {
       if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
       if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+      if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
     };
   }, []);
 
@@ -141,7 +186,7 @@ export function ReelVideoPlayer({
     const sync = () => {
       const iframe = iframeRef.current;
       if (!iframe) return;
-      if (!isActive) {
+      if (!canStartPlayback) {
         postYouTubeCommand(iframe, 'mute');
         postYouTubeCommand(iframe, 'pauseVideo');
         return;
@@ -184,7 +229,7 @@ export function ReelVideoPlayer({
           />
         )}
 
-        {isActive && (
+        {canStartPlayback && (
           <iframe
             ref={iframeRef}
             key={`${reel.id}-${youtubeId}`}
@@ -195,6 +240,20 @@ export function ReelVideoPlayer({
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
             className="relative z-10 w-full h-full border-0 bg-black pointer-events-none"
+          />
+        )}
+
+        {/* Intro cover overlay (fades out automatically after 2000ms) */}
+        {coverUrl && !posterFailed && (
+          <img
+            src={coverUrl}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() => setPosterFailed(true)}
+            className={`absolute inset-0 z-[15] w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
+              introOverlayVisible ? 'opacity-100' : 'opacity-0'
+            }`}
           />
         )}
 
@@ -287,6 +346,20 @@ export function ReelVideoPlayer({
           onTimeUpdate={handleTimeUpdate}
           onError={() => setVideoFailed(true)}
           className="relative z-10 w-full h-full object-cover"
+        />
+      )}
+
+      {/* Intro cover overlay (fades out automatically after 2000ms) */}
+      {coverUrl && !posterFailed && !videoFailed && (
+        <img
+          src={coverUrl}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          onError={() => setPosterFailed(true)}
+          className={`absolute inset-0 z-[15] w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
+            introOverlayVisible ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       )}
 

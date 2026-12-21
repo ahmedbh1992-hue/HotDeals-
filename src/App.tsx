@@ -37,8 +37,11 @@ import { getInitials } from './utils/avatar';
 import { applyDocumentSeo, buildShareUrl } from './utils/seo';
 import {
   clearPersistedState,
+  createEmptyUserScopedCache,
   loadPersistedState,
+  loadUserScopedCache,
   savePersistedState,
+  saveUserScopedCache,
 } from './utils/storage';
 
 export default function App() {
@@ -375,7 +378,13 @@ export default function App() {
     (reel: Reel) => {
       setState((prev) => ({
         ...prev,
-        reels: [reel, ...prev.reels],
+        reels: [
+          {
+            ...reel,
+            ownerUid: reel.ownerUid || prev.profile.uid,
+          },
+          ...prev.reels,
+        ],
       }));
       setLocationFilter({ countryId: null, cityId: null, neighborhoodId: null });
       setActiveReelId(reel.id);
@@ -425,7 +434,13 @@ export default function App() {
     (article: SeoArticle) => {
       setState((prev) => ({
         ...prev,
-        articles: [article, ...prev.articles],
+        articles: [
+          {
+            ...article,
+            ownerUid: article.ownerUid || prev.profile.uid,
+          },
+          ...prev.articles,
+        ],
       }));
       showToast(t.toasts.articlePublished);
     },
@@ -451,17 +466,19 @@ export default function App() {
       const oldHandle = prev.profile.handle;
       const oldName = prev.profile.name;
       const nextInitials = getInitials(nextProfile.name);
+      const isSameAccount = Boolean(oldUid && oldUid === nextProfile.uid);
       const userOwnedReelIds = new Set(
         prev.reels
-          .filter((r) => r.isUserCreated || r.creatorHandle === oldHandle)
+          .filter((r) => Boolean(oldUid && r.ownerUid === oldUid))
           .map((r) => r.id)
       );
 
       const reels = prev.reels.map((reel) => {
-        const isOwnedReel = reel.isUserCreated || reel.creatorHandle === oldHandle;
+        const isOwnedReel = Boolean(oldUid && reel.ownerUid === oldUid);
         const comments = reel.comments.map((comment) => {
           const isOwnedComment =
-            comment.authorId === oldUid || comment.authorHandle === oldHandle;
+            Boolean(oldUid && comment.authorId === oldUid) ||
+            (isSameAccount && !comment.authorId && comment.authorHandle === oldHandle);
           if (!isOwnedComment) return comment;
           return {
             ...comment,
@@ -539,18 +556,54 @@ export default function App() {
     [propagateProfileUpdate, showToast, t.toasts.profileUpdated]
   );
 
+  const resetAccountModals = useCallback(() => {
+    setEditingReelId(null);
+    setPublishOpen(false);
+    setActiveArticleId(null);
+    setDetailsReelId(null);
+    setEscrowReelId(null);
+    setReportReelId(null);
+  }, []);
+
+  const switchAccountState = useCallback(
+    (prev: PersistedState, nextProfile: UserProfile): PersistedState => {
+      if (nextProfile.uid === prev.profile.uid && prev.profile.isAuthenticated) {
+        return propagateProfileUpdate(prev, {
+          ...prev.profile,
+          ...nextProfile,
+          avatarUrl: nextProfile.avatarUrl ?? prev.profile.avatarUrl,
+          city: prev.profile.city || nextProfile.city,
+        });
+      }
+
+      // Persist previous user's scoped cache before isolating the new account
+      if (prev.profile.uid && prev.profile.isAuthenticated) {
+        saveUserScopedCache(prev.profile.uid, prev);
+      }
+
+      const nextCache = loadUserScopedCache(nextProfile.uid);
+      return {
+        ...prev,
+        ...nextCache,
+        profile: nextProfile,
+      };
+    },
+    [propagateProfileUpdate]
+  );
+
+  // Close stale modals/menus whenever active account uid changes
+  useEffect(() => {
+    resetAccountModals();
+  }, [state.profile.uid, resetAccountModals]);
+
   const handleAuthComplete = useCallback(
     (nextProfile: UserProfile) => {
-      setState((prev) => {
-        if (nextProfile.uid === prev.profile.uid) {
-          return propagateProfileUpdate(prev, nextProfile);
-        }
-        return { ...prev, profile: nextProfile };
-      });
+      resetAccountModals();
+      setState((prev) => switchAccountState(prev, nextProfile));
       setAuthOpen(false);
       showToast(`${t.auth.welcomeToast}${lang === 'ar' ? '، ' : ', '}${nextProfile.name}`);
     },
-    [propagateProfileUpdate, showToast, t.auth.welcomeToast, lang]
+    [resetAccountModals, switchAccountState, showToast, t.auth.welcomeToast, lang]
   );
 
   // Restore persistent Google Auth sessions and handle mobile/PWA redirect completions
@@ -559,12 +612,8 @@ export default function App() {
 
     void completeGoogleRedirectIfNeeded(langRef.current).then((redirectedProfile) => {
       if (!active || !redirectedProfile) return;
-      setState((prev) => {
-        if (redirectedProfile.uid === prev.profile.uid) {
-          return propagateProfileUpdate(prev, redirectedProfile);
-        }
-        return { ...prev, profile: redirectedProfile };
-      });
+      resetAccountModals();
+      setState((prev) => switchAccountState(prev, redirectedProfile));
       const dict = getText(langRef.current);
       showToast(
         `${dict.auth.welcomeToast}${langRef.current === 'ar' ? '، ' : ', '}${redirectedProfile.name}`
@@ -579,8 +628,10 @@ export default function App() {
           if (prev.profile.provider !== 'google' || !prev.profile.isAuthenticated) {
             return prev;
           }
+          saveUserScopedCache(prev.profile.uid, prev);
           return {
             ...prev,
+            ...createEmptyUserScopedCache(),
             profile: {
               ...prev.profile,
               isAuthenticated: false,
@@ -590,36 +641,33 @@ export default function App() {
         return;
       }
 
-      setState((prev) => {
-        if (fbProfile.uid === prev.profile.uid && prev.profile.isAuthenticated) {
-          return propagateProfileUpdate(prev, {
-            ...prev.profile,
-            ...fbProfile,
-            avatarUrl: fbProfile.avatarUrl ?? prev.profile.avatarUrl,
-            city: prev.profile.city || fbProfile.city,
-          });
-        }
-        return { ...prev, profile: fbProfile };
-      });
+      setState((prev) => switchAccountState(prev, fbProfile));
     });
 
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [propagateProfileUpdate, showToast]);
+  }, [resetAccountModals, switchAccountState, showToast]);
 
   const handleSignOut = useCallback(() => {
     void signOutFromFirebase();
-    setState((prev) => ({
-      ...prev,
-      profile: {
-        ...prev.profile,
-        isAuthenticated: false,
-      },
-    }));
+    resetAccountModals();
+    setState((prev) => {
+      if (prev.profile.uid && prev.profile.isAuthenticated) {
+        saveUserScopedCache(prev.profile.uid, prev);
+      }
+      return {
+        ...prev,
+        ...createEmptyUserScopedCache(),
+        profile: {
+          ...prev.profile,
+          isAuthenticated: false,
+        },
+      };
+    });
     showToast(t.auth.signedOutToast);
-  }, [showToast, t.auth.signedOutToast]);
+  }, [resetAccountModals, showToast, t.auth.signedOutToast]);
 
   const handleReportSubmit = useCallback(
     (reelId: string) => {

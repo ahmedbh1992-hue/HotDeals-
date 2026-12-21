@@ -397,6 +397,7 @@ export function PublishModal({
         currency: validPrice !== undefined ? currency : undefined,
         poll: builtPoll,
         promo: builtPromo,
+        ownerUid: editingReel.ownerUid ?? profile.uid,
       };
       onUpdate(updatedReel);
       onClose();
@@ -435,6 +436,7 @@ export function PublishModal({
       promo: builtPromo,
       comments: [],
       isUserCreated: true,
+      ownerUid: profile.uid,
     };
 
     onPublish(newReel);

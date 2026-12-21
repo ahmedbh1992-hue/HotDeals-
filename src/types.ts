@@ -129,6 +129,7 @@ export interface Reel {
   promo?: PromoBanner;
   comments: ReelComment[];
   isUserCreated?: boolean;
+  ownerUid?: string;
 }
 
 export type ArticleCategory = 'local' | 'marketing' | 'creators';
@@ -155,6 +156,7 @@ export interface SeoArticle {
   keywords: string[];
   sections: SeoSection[];
   isUserCreated?: boolean;
+  ownerUid?: string;
 }
 
 export interface UserProfile {

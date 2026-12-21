@@ -92,6 +92,12 @@ export function AccountView({
   }, [profile]);
 
   useEffect(() => {
+    setEditing(false);
+    setOpenMenuReelId(null);
+    setAvatarError(null);
+  }, [profile.uid]);
+
+  useEffect(() => {
     if (!openMenuReelId) return;
     const handleOutside = () => setOpenMenuReelId(null);
     const handleEsc = (e: KeyboardEvent) => {
@@ -105,8 +111,14 @@ export function AccountView({
     };
   }, [openMenuReelId]);
 
-  const myReels = reels.filter((r) => r.isUserCreated);
-  const myArticles = articles.filter((a) => a.isUserCreated);
+  const myReels =
+    profile.isAuthenticated && profile.uid
+      ? reels.filter((r) => r.ownerUid === profile.uid)
+      : [];
+  const myArticles =
+    profile.isAuthenticated && profile.uid
+      ? articles.filter((a) => a.ownerUid === profile.uid)
+      : [];
   const savedReels = reels.filter((r) => savedReelIds.includes(r.id));
 
   const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
